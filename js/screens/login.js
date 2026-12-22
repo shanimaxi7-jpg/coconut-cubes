@@ -3,7 +3,8 @@ import { goalsFromStart, today } from '../calc.js';
 import { saveProfile, saveWeight, state } from '../data.js';
 import { busy, field, h, iconButton, numberInput, readNumber, saveFailed } from '../ui.js';
 
-const logo = () => h('h1', {}, h('img', { class: 'logo', src: 'images/logo.png', width: '720', height: '278', alt: 'קוקוס וקוביות' }));
+const logo = () => h('div', { class: 'brand' },
+  h('img', { class: 'logo', src: 'images/logo.png', width: '640', height: '649', alt: '' }), h('h1', {}, 'קוקוס וקוביות'));
 
 export function renderLogin() {
   const error = h('p', { class: 'error-text', role: 'alert', hidden: true });
@@ -45,7 +46,7 @@ export function renderFirstWeight(onDone) {
       const weight = readNumber(input);
       try {
         await saveWeight(today(), weight);
-        await saveProfile({ start_weight: weight, ...goalsFromStart(weight, state.profile.loss_goal, state.profile.protein_per_kg) });
+        await saveProfile({ start_weight: weight, start_date: state.profile.start_date ?? today(), ...goalsFromStart(weight, state.profile.loss_goal, state.profile.protein_per_kg) });
         onDone();
       } catch (error) {
         console.error(error);

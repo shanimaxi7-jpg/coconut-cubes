@@ -1,4 +1,4 @@
-import { DAY_LETTERS, DAY_NAMES, addDays, lastPerformance, shortDate, today, weekStart, weekday } from '../calc.js';
+import { DAY_LETTERS, DAY_NAMES, addDays, lastPerformance, planDays, shortDate, today, weekStart, weekday } from '../calc.js';
 import { getDay, moveExercises, state, updateDay } from '../data.js';
 import { busy, checkbox, field, h, icon, numberInput, openSheet, readNumber, redraw, saveFailed, toast, weekPicker } from '../ui.js';
 
@@ -28,7 +28,7 @@ export async function renderWorkouts() {
     };
     redraw(screen,
       h('h1', { class: 'center' }, 'אימונים'),
-      weekPicker(Array.from({ length: 7 }, (_, index) => addDays(start, index)), date, DAY_LETTERS, DAY_NAMES, (next) => { selected = next; draw(); }),
+      weekPicker(planDays(start, state.profile.start_date), date, DAY_LETTERS, DAY_NAMES, (next) => { selected = next; draw(); }),
       h('h2', {}, `יום ${DAY_NAMES[weekday(date)]}, ${shortDate(date)}`),
       h('section', { class: 'card stack' }, workoutBody(day, change, { full: true, locked: date > now })),
       date <= now && moveButton(day, draw));

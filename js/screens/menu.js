@@ -1,4 +1,4 @@
-import { DAY_LETTERS, DAY_NAMES, SLOTS, addDays, findReplacement, shortDate, sumItems, today, weekStart, weekday } from '../calc.js';
+import { DAY_LETTERS, DAY_NAMES, SLOTS, addDays, findReplacement, planDays, shortDate, sumItems, today, weekStart, weekday } from '../calc.js';
 import { addMeal, getDay, setMeal, state } from '../data.js';
 import { askAi } from '../ai.js';
 import { nutrition, recipe } from '../meal-view.js';
@@ -23,7 +23,7 @@ export async function renderMenu() {
     const day = await getDay(date);
     if (date !== selected) return;
     const shownWeek = weekStart(date);
-    const dates = Array.from({ length: 7 }, (_, index) => addDays(shownWeek, index));
+    const dates = planDays(shownWeek, state.profile.start_date);
     const meals = SLOTS.map((slot) => ({ slot, meal: day.menu[slot.id] })).filter((item) => item.meal);
     const pick = (next) => { selected = next; draw(); };
     const weekButton = (weekDate, name) => pill(name, shownWeek === weekDate, () => pick(weekDate === start ? now : weekDate));

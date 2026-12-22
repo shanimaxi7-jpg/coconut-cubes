@@ -14,7 +14,7 @@ export async function renderToday() {
   const draw = async () => {
     const day = await getDay(date);
     redraw(screen,
-      h('h1', { class: 'center' }, 'היום שלי'),
+      h('div', { class: 'title' }, h('img', { src: 'images/logo.png', width: '56', height: '56', alt: '' }), h('h1', {}, 'היום שלי')),
       goalRow(date),
       targets(day),
       h('section', { class: 'stack small-gap', 'aria-label': 'ארוחות היום' }, SLOTS.map((slot) => mealCard(day, slot, change, draw))),

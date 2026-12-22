@@ -1,4 +1,4 @@
-import { addDays, chartGeometry, shortDate, today, weekStart, weekSummary, weightProgress } from '../calc.js';
+import { addDays, chartGeometry, planDays, shortDate, today, weekStart, weekSummary, weightProgress } from '../calc.js';
 import { currentWeight, saveWeight, state, weights } from '../data.js';
 import { busy, field, h, icon, iconButton, numberInput, readNumber, redraw, saveFailed, svg, toast } from '../ui.js';
 import { historyCard } from './history.js';
@@ -73,8 +73,9 @@ function trophy({ goal_reached_at: reached, target_weight: target }) {
 function summary(start, onPick) {
   const now = today();
   const current = weekStart(now);
-  const week = weekSummary(state.history, start, now, state.profile.workout_plan);
-  const first = state.history.at(-1)?.date ?? now;
+  const week = weekSummary(state.history, start, now, state.profile.workout_plan, state.profile.start_date);
+  const first = state.profile.start_date ?? state.history.at(-1)?.date ?? now;
+  const [from = start] = planDays(start, state.profile.start_date);
   const change = week.weightChange;
   const weight = !week.weighed ? 'חסרה שקילה' : change === null ? 'שקילה ראשונה' : change === 0 ? 'בלי שינוי' : `${change < 0 ? 'ירידה' : 'עלייה'} של ${Math.abs(change)} ק"ג`;
   const line = (name, value) => h('li', {}, h('span', {}, name), h('strong', {}, value));
@@ -82,7 +83,7 @@ function summary(start, onPick) {
     h('h2', {}, 'סיכום שבועי'),
     h('div', { class: 'week-nav' },
       iconButton('chevron', 'השבוע הקודם', () => onPick(addDays(start, -7)), { disabled: start <= weekStart(first), class: 'icon-btn flip' }),
-      h('span', {}, `${shortDate(start)} עד ${shortDate(addDays(start, 6))}${start === current ? ' (השבוע)' : ''}`),
+      h('span', {}, `${shortDate(from)} עד ${shortDate(addDays(start, 6))}${start === current ? ' (השבוע)' : ''}`),
       iconButton('chevron', 'השבוע הבא', () => onPick(addDays(start, 7)), { disabled: start >= current })),
     h('ul', { class: 'rows' },
       line('אימונים שהושלמו', `${week.workouts} מתוך ${week.plannedWorkouts}`),

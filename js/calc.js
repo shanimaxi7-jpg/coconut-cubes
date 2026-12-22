@@ -15,6 +15,9 @@ export const today = (now = new Date()) => now.toLocaleDateString('en-CA', { tim
 export const addDays = (iso, count) => new Date(Date.parse(iso) + count * 86400000).toISOString().slice(0, 10);
 export const weekday = (iso) => new Date(iso).getUTCDay();
 export const weekStart = (iso) => addDays(iso, -weekday(iso));
+// The days of a week, without days before the plan began
+export const planDays = (start, planStart) =>
+  Array.from({ length: 7 }, (_, index) => addDays(start, index)).filter((date) => !planStart || date >= planStart);
 export const daysBetween = (from, to) => Math.round((Date.parse(to) - Date.parse(from)) / 86400000);
 export const shortDate = (iso) => `${Number(iso.slice(8))}.${Number(iso.slice(5, 7))}`;
 
@@ -236,21 +239,23 @@ export function workoutDone(workout) {
 // ---- Weekly summary, Sunday to Saturday ----
 
 // rows: { date, weight, workout, food_log }, newest first. Today is left out of the average until it ends.
-export function weekSummary(rows, start, now, workoutPlan) {
+// Food and workouts count only from the day the plan began. A weigh-in always counts.
+export function weekSummary(rows, start, now, workoutPlan, planStart = null) {
   const end = addDays(start, 6);
   const week = rows.filter((row) => row.date >= start && row.date <= end);
-  const logged = week.filter((row) => row.date < now && row.food_log.some((entry) => !entry.free_meal && entry.items.length));
+  const inPlan = week.filter((row) => !planStart || row.date >= planStart);
+  const logged = inPlan.filter((row) => row.date < now && row.food_log.some((entry) => !entry.free_meal && entry.items.length));
   const total = logged.reduce((sum, row) => sum + dayTotals(row.food_log).calories, 0);
   const weighed = week.filter((row) => row.weight !== null);
   const before = rows.find((row) => row.date < start && row.weight !== null) ?? (weighed.length > 1 ? weighed.at(-1) : null);
   return {
-    workouts: week.filter((row) => workoutDone(row.workout)).length,
-    plannedWorkouts: (workoutPlan.days ?? []).filter((day) => day.type !== 'rest').length,
+    workouts: inPlan.filter((row) => workoutDone(row.workout)).length,
+    plannedWorkouts: planDays(start, planStart).filter((date) => (workoutPlan.days?.[weekday(date)]?.type ?? 'rest') !== 'rest').length,
     loggedDays: logged.length,
     averageCalories: logged.length ? Math.round(total / logged.length) : null,
     weighed: weighed.length > 0,
     weightChange: weighed.length && before ? round1(weighed[0].weight - before.weight) : null,
-    freeMeal: week.some((row) => row.food_log.some((entry) => entry.free_meal)),
+    freeMeal: inPlan.some((row) => row.food_log.some((entry) => entry.free_meal)),
   };
 }
 

@@ -1,4 +1,5 @@
 // Small helpers for building the page. Text always goes in as text, never as HTML.
+import { weekday } from './calc.js';
 
 export function h(tag, props = {}, ...children) {
   const el = document.createElement(tag);
@@ -113,6 +114,7 @@ export async function busy(button, action) {
   try { await action(); } finally { button.disabled = false; }
 }
 
+// The first week can be shorter, so the letter comes from the date and not from its place
 export const weekPicker = (dates, selected, letters, names, onPick) =>
-  h('div', { class: 'week', role: 'group', 'aria-label': 'בחירת יום' }, dates.map((date, index) =>
-    h('button', { type: 'button', 'aria-pressed': String(date === selected), 'aria-label': `יום ${names[index]}`, onClick: () => onPick(date) }, letters[index])));
+  h('div', { class: 'week', role: 'group', 'aria-label': 'בחירת יום' }, dates.map((date) =>
+    h('button', { type: 'button', 'aria-pressed': String(date === selected), 'aria-label': `יום ${names[weekday(date)]}`, onClick: () => onPick(date) }, letters[weekday(date)])));
