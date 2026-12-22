@@ -52,7 +52,7 @@ const describeMenu = (menu) => SLOTS.filter(({ id }) => menu[id])
 function describeWorkout(workout, exercises) {
   if (!workout?.type || workout.type === 'rest') return 'מנוחה';
   const list = (workout.exercises ?? []).filter((exercise) => !exercise.moved_to).map((exercise) =>
-    `${exercises[exercise.exercise_id]?.name ?? exercise.name} (${exercise.exercise_id}) ${exercise.sets}x${exercise.reps}${exercise.weight ? ` עם ${exercise.weight} ק"ג` : ''}${exercise.done ? ', בוצע' : ''}`);
+    `${exercises[exercise.exercise_id]?.name ?? exercise.name} (${exercise.exercise_id}) ${exercise.sets}x${exercise.reps}${exercise.weight ? ` עם ${exercise.weight} ק"ג` : ''}${exercise.note ? `, ${exercise.note}` : ''}${exercise.done ? ', בוצע' : ''}`);
   const walk = workout.walk && `הליכה${workout.walk.minutes ? ` ${workout.walk.minutes} דקות` : ''}${workout.walk.incline ? ` בשיפוע ${workout.walk.incline}` : ''}${workout.walk.done ? ', בוצעה' : ''}`;
   return [workout.title, workout.extra, walk, ...list].filter(Boolean).join('; ');
 }

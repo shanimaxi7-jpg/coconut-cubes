@@ -13,7 +13,9 @@
   "lat-pulldown": { "name": "פולי עליון" },
   "hip-abduction": { "name": "הרחקת ירכיים" },
   "hip-adduction": { "name": "קירוב ירכיים" },
-  "calf-raise": { "name": "הרמות עקבים" },
+  "calf-raise": { "name": "הרמות עקבים בישיבה" },
+  "leg-extension": { "name": "פשיטת ברכיים במכונה" },
+  "leg-curl": { "name": "כפיפת ברכיים במכונה" },
   "biceps-curl": { "name": "כפיפת מרפקים (יד קדמית)" },
   "triceps-pushdown": { "name": "פשיטת מרפקים בכבל (יד אחורית)" },
   "cable-rotation": { "name": "סיבוב גוף בכבל (לכל צד)" }

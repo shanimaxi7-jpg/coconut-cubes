@@ -240,6 +240,8 @@ export function workoutForDate(workoutPlan, history, date) {
         weight: last?.weight ?? null,
         done: false,
         moved_from: null,
+        ...(exercise.optional && { optional: true }),
+        ...(exercise.note && { note: exercise.note }),
       };
     }),
     walk: plan.walk ? { minutes: plan.walk.minutes ?? null, speed: null, incline: plan.walk.incline ?? null, calories: null, done: false } : null,
@@ -247,13 +249,24 @@ export function workoutForDate(workoutPlan, history, date) {
   };
 }
 
+// ---- Physiotherapy: day.physio is { exercise id: { sets, reps, done } } ----
+
+export function lastPhysio(history, id, beforeDate) {
+  return history.find((row) => row.date < beforeDate && row.physio?.[id]?.done)?.physio[id] ?? null;
+}
+
+export const physioDone = (row, physio) => Boolean(physio) && physio.exercises.every(({ id }) => row.physio?.[id]?.done);
+
+export const weekPhysio = (rows, start, physio) =>
+  rows.filter((row) => row.date >= start && row.date <= addDays(start, 6) && physioDone(row, physio)).length;
+
 // Anything that was already done on a day, also only part of it
 export const didSomething = (workout) => Boolean(workout?.exercises?.some((exercise) => exercise.done) || workout?.walk?.done || workout?.yoga?.done || workout?.extra_done);
 
-// Exercises that were moved to another day do not count
+// Optional exercises, and exercises that were moved to another day, do not count
 export function workoutDone(workout) {
   if (!workout?.type) return false;
-  const exercises = (workout.exercises ?? []).filter((exercise) => !exercise.moved_to);
+  const exercises = (workout.exercises ?? []).filter((exercise) => !exercise.moved_to && !exercise.optional);
   if (!exercises.every((exercise) => exercise.done)) return false;
   return workout.type === 'strength' ? exercises.length > 0 : Boolean(workout.walk?.done || workout.yoga?.done);
 }

@@ -1,6 +1,7 @@
 import { DAY_LETTERS, DAY_NAMES, addDays, didSomething, lastPerformance, planDays, shortDate, today, weekStart, weekday } from '../calc.js';
 import { getDay, moveExercises, state, swapWorkouts, updateDay } from '../data.js';
 import { busy, checkbox, field, h, icon, numberInput, openSheet, readNumber, redraw, saveFailed, toast, weekPicker } from '../ui.js';
+import { physioCard } from './physio.js';
 
 let selected = null;
 
@@ -32,7 +33,8 @@ export async function renderWorkouts() {
       h('h2', {}, `יום ${DAY_NAMES[weekday(date)]}, ${shortDate(date)}`),
       h('section', { class: 'card stack' }, workoutBody(day, change, { full: true, locked: date > now })),
       date <= now && moveButton(day, draw),
-      date >= now && !didSomething(day.workout) && swapButton(day, draw));
+      date >= now && !didSomething(day.workout) && swapButton(day, draw),
+      physioCard(day, change));
   };
 
   await draw();
@@ -77,6 +79,7 @@ function exerciseRow(day, exercise, index, change, locked) {
     info.image && h('img', { class: 'exercise-image', src: info.image, alt: info.alt ?? '', loading: 'lazy' }),
     h('button', { type: 'button', class: 'meal-name', disabled: locked, 'aria-label': `${info.name}, ${numbers}. עריכה`, onClick: () => openExercise(exercise, index, info, change) },
       h('span', { class: 'strong' }, info.name), h('small', {}, numbers),
+      exercise.note && h('small', {}, exercise.note),
       last && h('small', {}, `פעם קודמת: ${last.reps} חזרות${last.weight !== null ? ` עם ${last.weight} ק"ג` : ''}`),
       exercise.moved_from && h('small', {}, `הועבר מ${dayName(exercise.moved_from)}`)),
     h('span', { class: 'check-area' }, checkbox(`ביצעתי: ${info.name}`, exercise.done, () => change((next) => { next.workout.exercises[index].done = !exercise.done; }), { disabled: locked })));
@@ -128,7 +131,7 @@ function walkForm(workout, change, locked) {
 const MAX_MOVED = 3;
 
 function moveButton(day, draw) {
-  const left = (day.workout.exercises ?? []).filter((exercise) => !exercise.done && !exercise.moved_to);
+  const left = (day.workout.exercises ?? []).filter((exercise) => !exercise.done && !exercise.moved_to && !exercise.optional);
   if (!left.length) return null;
   const move = async (ids) => {
     try {
