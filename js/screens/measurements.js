@@ -29,7 +29,7 @@ export function measurementsCard(onChange) {
       h('h2', {}, 'היקפים (ס"מ)'),
       all.length
         ? h('ul', { class: 'rows' }, all.map(({ name, points }) => h('li', {}, h('span', {}, name), h('span', {}, h('strong', {}, String(points.at(-1).value)), ` ${changeText(points)}`))))
-        : h('p', {}, 'עוד אין מדידות. אפשר למלא רק את מה שמדדת.'),
+        : h('p', {}, 'עוד אין מדידות. המדידה הראשונה תהיה נקודת ההתחלה.'),
       all.some(({ points }) => points.length > 1) && [
         h('div', { class: 'pills', role: 'group', 'aria-label': 'איזה היקף להציג בגרף' }, all.map(({ id, name }) =>
           h('button', { type: 'button', class: 'pill', 'aria-label': `גרף ${name}`, 'aria-pressed': String(id === current.id), onClick: () => { shown = id; draw(); } }, id === current.id ? `✓ ${name}` : name))),
@@ -67,6 +67,6 @@ function entryForm(save) {
   return h('form', { class: 'stack', onSubmit: submit },
     field('תאריך המדידה', date),
     h('div', { class: 'two' }, inputs.map(({ name, input }) => field(name, input))),
-    h('small', {}, 'לא חייבים למלא הכול. כדי להשוות, כדאי למדוד באותו מקום ובאותה שעה.'),
+    h('small', {}, 'מומלץ פעם בשבוע, יחד עם השקילה, ובאותו מקום בכל פעם. אפשר למלא גם רק אחד.'),
     button);
 }

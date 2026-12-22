@@ -8,10 +8,8 @@ export const SLOTS = [
 ];
 // Body measurements in centimetres
 export const MEASURES = [
-  { id: 'chest', name: 'חזה' },
   { id: 'navel', name: 'פופיק' },
   { id: 'hips', name: 'אגן' },
-  { id: 'thigh', name: 'ירך' },
 ];
 export const DAY_LETTERS = ['א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'ו׳', 'ש׳'];
 export const DAY_NAMES = ['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי', 'שבת'];
