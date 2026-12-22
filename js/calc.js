@@ -211,10 +211,21 @@ export function lastPerformance(history, exerciseId, beforeDate) {
   return null;
 }
 
+// The strength workouts take turns over the strength days, and the turn continues from week to week.
+// rotation: { start: a Sunday, workouts: [{ title, exercises }] }
+function strengthTurn({ days, rotation }, date) {
+  const isStrength = (day) => day.type === 'strength';
+  const weeks = daysBetween(rotation.start, weekStart(date)) / 7;
+  const turn = weeks * days.filter(isStrength).length + days.slice(0, weekday(date)).filter(isStrength).length;
+  const count = rotation.workouts.length;
+  return rotation.workouts[((turn % count) + count) % count];
+}
+
 // A new workout starts from the numbers of the last time
 export function workoutForDate(workoutPlan, history, date) {
-  const plan = workoutPlan.days?.[weekday(date)];
-  if (!plan) return null;
+  const day = workoutPlan.days?.[weekday(date)];
+  if (!day) return null;
+  const plan = day.type === 'strength' && workoutPlan.rotation ? { ...day, ...strengthTurn(workoutPlan, date) } : day;
   return {
     type: plan.type,
     title: plan.title,

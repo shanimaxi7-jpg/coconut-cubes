@@ -11,5 +11,10 @@
   "knee-raise": { "name": "הרמות ברכיים", "bodyweight": true },
   "leg-press": { "name": "לחיצת רגליים" },
   "lat-pulldown": { "name": "פולי עליון" },
-  "hip-abduction": { "name": "הרחקת ירכיים" }
+  "hip-abduction": { "name": "הרחקת ירכיים" },
+  "hip-adduction": { "name": "קירוב ירכיים" },
+  "calf-raise": { "name": "הרמות עקבים" },
+  "biceps-curl": { "name": "כפיפת מרפקים (יד קדמית)" },
+  "triceps-pushdown": { "name": "פשיטת מרפקים בכבל (יד אחורית)" },
+  "cable-rotation": { "name": "סיבוב גוף בכבל (לכל צד)" }
 }
