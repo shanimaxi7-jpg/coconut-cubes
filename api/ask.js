@@ -60,7 +60,7 @@ export default async function handler(req, res) {
 async function answer(req) {
   const token = /^Bearer (\S+)$/.exec(req.headers.authorization ?? '')?.[1];
   const userId = token && await signedInUser(token);
-  if (!userId || !(process.env.OWNER_USER_ID ?? '').split(',').includes(userId)) throw new UserError(401, 'צריך להיכנס מחדש לאפליקציה.');
+  if (!userId || userId !== process.env.OWNER_USER_ID) throw new UserError(401, 'צריך להיכנס מחדש לאפליקציה.');
 
   const input = readInput(req.body, userId);
   const [profile] = await readRows('/profile?select=*', token);
