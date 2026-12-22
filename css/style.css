@@ -37,7 +37,7 @@ small, .small { font-size: 13px; }
 .page { max-width: 480px; margin: 0 auto; padding: 24px 16px; }
 .card { background: var(--cream); border: 1px solid var(--line); border-radius: 18px; box-shadow: var(--shadow); padding: 16px; }
 .logo { display: block; width: min(260px, 75%); height: auto; margin: 16px auto 24px; }
-.with-nav .page { padding-bottom: calc(104px + env(safe-area-inset-bottom)); }
+.with-nav .page { padding-bottom: calc(160px + env(safe-area-inset-bottom)); }
 #screen:focus { outline: none; }
 
 /* ---- Layout ---- */
@@ -149,3 +149,33 @@ summary { min-height: 28px; cursor: pointer; font: 500 18px/1.5 Rubik, Arial, sa
 .btn.sweet { background: var(--sun); color: var(--brown); }
 .shop { display: flex; align-items: center; gap: 12px; flex: 1; min-height: 44px; cursor: pointer; }
 .bought span { text-decoration: line-through; }
+
+/* ---- Workouts and progress ---- */
+.exercise-image { width: 64px; height: 64px; object-fit: contain; border-radius: 12px; flex: none; }
+p.meal-name { margin: 0; }
+.trophy { display: flex; align-items: center; gap: 16px; }
+.trophy .icon { width: 48px; height: 48px; color: #8A7565; }
+.trophy.reached { background: var(--sun); border-color: #E9BC5E; }
+.trophy.reached .icon { color: var(--brown); }
+.week-nav { display: flex; align-items: center; justify-content: space-between; }
+.flip { transform: scaleX(-1); }
+.rows li { min-height: 44px; gap: 8px; }
+
+/* ---- Chat ---- */
+.chat-link { position: fixed; z-index: 2; bottom: calc(84px + env(safe-area-inset-bottom)); left: max(16px, calc(50vw - 224px)); display: grid; place-items: center; width: 56px; height: 56px; border-radius: 50%; background: var(--teal); color: #fff; box-shadow: 0 4px 14px rgb(74 37 17 / 30%); }
+.chat { display: grid; gap: 16px; }
+.messages { display: grid; gap: 12px; }
+.bubble { max-width: 86%; padding: 10px 14px; border: 1px solid var(--line); border-radius: 18px; overflow-wrap: anywhere; }
+.bubble p { white-space: pre-line; }
+.bubble.mine { justify-self: start; background: #EBD3B4; border-start-start-radius: 4px; }
+.bubble.ai { justify-self: end; background: var(--cream); border-end-end-radius: 4px; }
+.proposal { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
+.composer { position: fixed; z-index: 1; inset: auto 0 calc(69px + env(safe-area-inset-bottom)); max-width: 480px; margin: 0 auto; padding: 8px; background: var(--cream); border-top: 1px solid var(--line); }
+.composer-row { display: flex; align-items: end; gap: 4px; }
+.composer textarea { flex: 1; min-width: 0; min-height: 44px; max-height: 140px; padding-block: 9px; resize: none; }
+.send { background: var(--teal); color: #fff; }
+.recording { background: var(--teal); color: #fff; }
+.clock { align-self: center; font-variant-numeric: tabular-nums; }
+.attached { display: flex; align-items: center; margin-bottom: 8px; }
+.attached img { width: 64px; height: 64px; object-fit: cover; border-radius: 12px; }
+a.btn { display: block; text-align: center; }

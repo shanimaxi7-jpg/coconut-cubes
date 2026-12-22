@@ -1,5 +1,5 @@
-import { DAY_LETTERS, DAY_NAMES, addDays, shortDate, today, weekStart, weekday } from '../calc.js';
-import { getDay, state, updateDay } from '../data.js';
+import { DAY_LETTERS, DAY_NAMES, addDays, lastPerformance, shortDate, today, weekStart, weekday } from '../calc.js';
+import { getDay, moveExercises, state, updateDay } from '../data.js';
 import { busy, checkbox, field, h, icon, numberInput, openSheet, readNumber, redraw, saveFailed, toast, weekPicker } from '../ui.js';
 
 let selected = null;
@@ -30,7 +30,8 @@ export async function renderWorkouts() {
       h('h1', { class: 'center' }, 'אימונים'),
       weekPicker(Array.from({ length: 7 }, (_, index) => addDays(start, index)), date, DAY_LETTERS, DAY_NAMES, (next) => { selected = next; draw(); }),
       h('h2', {}, `יום ${DAY_NAMES[weekday(date)]}, ${shortDate(date)}`),
-      h('section', { class: 'card stack' }, workoutBody(day, change, { full: true, locked: date > now })));
+      h('section', { class: 'card stack' }, workoutBody(day, change, { full: true, locked: date > now })),
+      date <= now && moveButton(day, draw));
   };
 
   await draw();
@@ -46,7 +47,7 @@ export function workoutBody(day, change, { full = false, locked = false } = {}) 
   return [
     heading,
     locked && h('p', { class: 'small' }, 'אפשר לסמן ולרשום כשהיום מגיע.'),
-    ...workout.exercises.map((exercise, index) => exerciseRow(exercise, index, change, locked)),
+    ...workout.exercises.map((exercise, index) => exerciseRow(day, exercise, index, change, locked)),
     workout.extra && h('label', { class: 'exercise' },
       h('span', { class: 'meal-name' }, workout.extra),
       h('span', { class: 'check-area' }, checkbox(workout.extra, workout.extra_done, () => change((next) => { next.workout.extra_done = !workout.extra_done; }), { disabled: locked }))),
@@ -57,12 +58,26 @@ export function workoutBody(day, change, { full = false, locked = false } = {}) 
   ].filter(Boolean);
 }
 
-function exerciseRow(exercise, index, change, locked) {
-  const info = state.exercises[exercise.exercise_id];
-  const numbers = [`${exercise.sets} סטים × ${exercise.reps} חזרות`, exercise.weight !== null && `${exercise.weight} ק"ג`].filter(Boolean).join(' · ');
+// An exercise that was added in the chat is not in the file, so it carries its own name
+const exerciseInfo = (exercise) => state.exercises[exercise.exercise_id] ?? { name: exercise.name };
+
+export const exerciseNumbers = ({ sets, reps, weight }) => [`${sets} סטים × ${reps} חזרות`, weight !== null && `${weight} ק"ג`].filter(Boolean).join(' · ');
+
+const dayName = (date) => `יום ${DAY_NAMES[weekday(date)]}, ${shortDate(date)}`;
+
+function exerciseRow(day, exercise, index, change, locked) {
+  const info = exerciseInfo(exercise);
+  if (exercise.moved_to) {
+    return h('div', { class: 'exercise' }, h('p', { class: 'meal-name' }, h('span', { class: 'strong' }, info.name), h('small', {}, `הועבר ל${dayName(exercise.moved_to)}`)));
+  }
+  const numbers = exerciseNumbers(exercise);
+  const last = lastPerformance(state.history, exercise.exercise_id, day.date);
   return h('div', { class: 'exercise' },
+    info.image && h('img', { class: 'exercise-image', src: info.image, alt: info.alt ?? '', loading: 'lazy' }),
     h('button', { type: 'button', class: 'meal-name', disabled: locked, 'aria-label': `${info.name}, ${numbers}. עריכה`, onClick: () => openExercise(exercise, index, info, change) },
-      h('span', { class: 'strong' }, info.name), h('small', {}, numbers)),
+      h('span', { class: 'strong' }, info.name), h('small', {}, numbers),
+      last && h('small', {}, `פעם קודמת: ${last.reps} חזרות${last.weight !== null ? ` עם ${last.weight} ק"ג` : ''}`),
+      exercise.moved_from && h('small', {}, `הועבר מ${dayName(exercise.moved_from)}`)),
     h('span', { class: 'check-area' }, checkbox(`ביצעתי: ${info.name}`, exercise.done, () => change((next) => { next.workout.exercises[index].done = !exercise.done; }), { disabled: locked })));
 }
 
@@ -105,4 +120,52 @@ function walkForm(workout, change, locked) {
     walk.done && h('p', { class: 'done' }, '✓ ההליכה נרשמה'),
     button,
     walk.done && h('button', { type: 'button', class: 'btn text', onClick: () => change((next) => { next.workout.walk.done = false; }) }, 'ביטול הסימון'));
+}
+
+// ---- Moving what is left to the next workout day ----
+
+const MAX_MOVED = 3;
+
+function moveButton(day, draw) {
+  const left = (day.workout.exercises ?? []).filter((exercise) => !exercise.done && !exercise.moved_to);
+  if (!left.length) return null;
+  const move = async (ids) => {
+    try {
+      const target = await moveExercises(day.date, ids);
+      toast(`הועבר ל${dayName(target)} ✓`);
+      return true;
+    } catch (error) {
+      console.error(error);
+      saveFailed('ההעברה');
+      return false;
+    } finally {
+      await draw();
+    }
+  };
+  const button = h('button', { type: 'button', class: 'btn second', onClick: () => {
+    if (left.length > MAX_MOVED) chooseExercises(left, move);
+    else busy(button, () => move(left.map((exercise) => exercise.exercise_id)));
+  } }, 'להעביר למחר');
+  return h('div', { class: 'stack small-gap' }, button, h('small', { class: 'center' }, 'מה שלא סומן עובר ליום האימון הבא.'));
+}
+
+function chooseExercises(left, move) {
+  const chosen = new Set();
+  const button = h('button', { type: 'button', class: 'btn', disabled: true, onClick: () => busy(button, async () => {
+    if (await move([...chosen])) dialog.close();
+  }) }, 'להעביר את מה שסימנתי');
+  const boxes = left.map((exercise) => {
+    const { name } = exerciseInfo(exercise);
+    const box = checkbox(name, false, () => {
+      if (box.checked) chosen.add(exercise.exercise_id);
+      else chosen.delete(exercise.exercise_id);
+      button.disabled = chosen.size === 0;
+      for (const other of boxes) other.disabled = chosen.size >= MAX_MOVED && !other.checked;
+    });
+    return box;
+  });
+  const dialog = openSheet('מה הכי חשוב להשלים?', h('div', { class: 'stack' },
+    h('p', {}, `נשארו ${left.length} תרגילים. כדי שהאימון הבא לא יהיה עמוס, אפשר להעביר עד ${MAX_MOVED}.`),
+    h('ul', { class: 'rows' }, boxes.map((box) => h('li', {}, h('label', { class: 'shop' }, box, h('span', {}, box.getAttribute('aria-label')))))),
+    button));
 }

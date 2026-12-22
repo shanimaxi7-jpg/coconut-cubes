@@ -9,6 +9,7 @@ import { renderMenu } from './screens/menu.js';
 import { renderWorkouts } from './screens/workouts.js';
 import { renderProgress } from './screens/progress.js';
 import { renderSettings } from './screens/settings.js';
+import { renderChat } from './screens/chat.js';
 
 const SCREENS = [
   { id: 'today', name: 'היום שלי', icon: 'home', render: renderToday },
@@ -18,8 +19,13 @@ const SCREENS = [
   { id: 'settings', name: 'הגדרות', icon: 'settings', render: renderSettings },
 ];
 
+// The chat opens from its own round button and not from the bar
+const CHAT = { id: 'chat', render: renderChat };
+
 const root = document.getElementById('screen');
 const nav = document.getElementById('nav');
+const chatLink = document.getElementById('chat-link');
+chatLink.append(icon('chat'));
 let shownDate = null;
 let turn = 0;
 
@@ -29,6 +35,7 @@ function show(content) {
 
 function showNav(activeId) {
   nav.hidden = !activeId;
+  chatLink.hidden = !activeId || activeId === CHAT.id;
   document.body.classList.toggle('with-nav', Boolean(activeId));
   nav.replaceChildren(...SCREENS.map((screen) =>
     h('a', { href: `#${screen.id}`, 'aria-current': screen.id === activeId ? 'page' : null }, icon(screen.icon), h('span', {}, screen.name))));
@@ -42,7 +49,7 @@ async function showScreen({ moveFocus = false } = {}) {
     show(renderFirstWeight(() => { location.hash = 'today'; showScreen(); }));
     return;
   }
-  const screen = SCREENS.find((item) => `#${item.id}` === location.hash) ?? SCREENS[0];
+  const screen = [...SCREENS, CHAT].find((item) => `#${item.id}` === location.hash) ?? SCREENS[0];
   showNav(screen.id);
   try {
     await ensureWeeks();
@@ -50,7 +57,7 @@ async function showScreen({ moveFocus = false } = {}) {
     if (mine !== turn) return;
     shownDate = today();
     show(content);
-    if (moveFocus) { scrollTo(0, 0); root.focus({ preventScroll: true }); }
+    if (moveFocus) { if (screen !== CHAT) scrollTo(0, 0); root.focus({ preventScroll: true }); }
   } catch (error) {
     console.error(error);
     if (mine === turn) show(loadError(showScreen));

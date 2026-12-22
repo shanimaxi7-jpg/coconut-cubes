@@ -1,0 +1,80 @@
+// Past days: a list, and one day in a panel with its food, photos, workout, weight and chat
+import { DAY_NAMES, SLOTS, dayTotals, shortDate, sumItems, today, weekday, workoutDone } from '../calc.js';
+import { getDay, photoUrl, state } from '../data.js';
+import { nutrition } from '../meal-view.js';
+import { h, icon, openSheet, redraw } from '../ui.js';
+import { exerciseNumbers } from './workouts.js';
+
+const PAGE = 7;
+
+const didSomething = ({ workout }) => Boolean(workout?.exercises?.some((exercise) => exercise.done) || workout?.walk?.done || workout?.yoga?.done || workout?.extra_done);
+const hasContent = (row) => row.food_log.length > 0 || row.weight !== null || didSomething(row);
+const dayTitle = (date) => `יום ${DAY_NAMES[weekday(date)]}, ${shortDate(date)}`;
+
+export function historyCard() {
+  const rows = state.history.filter((row) => row.date < today() && hasContent(row));
+  const card = h('section', { class: 'card' });
+  let shown = PAGE;
+  const draw = () => redraw(card,
+    h('h2', {}, 'ימים קודמים'),
+    rows.length
+      ? h('ul', { class: 'rows' }, rows.slice(0, shown).map((row) => {
+        const { calories } = dayTotals(row.food_log);
+        const text = [row.food_log.length > 0 && `${Math.round(calories).toLocaleString('he-IL')} קלוריות`, workoutDone(row.workout) ? 'אימון ✓' : didSomething(row) && 'אימון חלקי', row.weight !== null && `${row.weight} ק"ג`].filter(Boolean).join(' · ');
+        return h('li', {}, h('button', { type: 'button', class: 'meal-name', 'aria-label': `${dayTitle(row.date)}. ${text}`, onClick: () => openDay(row.date) },
+          h('span', { class: 'strong' }, dayTitle(row.date)), h('small', {}, text)), icon('chevron'));
+      }))
+      : h('p', {}, 'כאן יופיעו הימים שכבר עברו.'),
+    rows.length > shown && h('button', { type: 'button', class: 'btn text', onClick: () => { shown += PAGE * 2; draw(); } }, 'עוד ימים'));
+  draw();
+  return card;
+}
+
+async function openDay(date) {
+  const body = h('div', { class: 'stack' }, h('p', { role: 'status' }, 'טוען...'));
+  openSheet(dayTitle(date), body);
+  try {
+    const day = await getDay(date);
+    redraw(body,
+      h('p', { class: 'strong' }, nutrition(roundTotals(dayTotals(day.food_log)))),
+      day.weight !== null && h('p', {}, `שקילה: ${day.weight} ק"ג`),
+      ...SLOTS.map((slot) => meal(slot, day.food_log.filter((entry) => entry.slot === slot.id))),
+      workout(day),
+      day.chat.length > 0 && h('details', {}, h('summary', {}, 'השיחה בצ׳אט'),
+        day.chat.map((message) => h('p', { class: 'small' }, h('strong', {}, message.role === 'user' ? 'אני: ' : 'העוזר: '), message.text || '(תמונה)'))));
+  } catch (error) {
+    console.error(error);
+    redraw(body, h('p', { class: 'error-text', role: 'alert' }, 'לא הצלחתי לטעון את היום הזה. בדקי את החיבור לאינטרנט ונסי שוב.'));
+  }
+}
+
+const roundTotals = ({ calories, protein }) => ({ calories: Math.round(calories), protein: Math.round(protein) });
+
+function meal(slot, entries) {
+  if (!entries.length) return null;
+  return h('section', {}, h('h3', {}, slot.name), entries.map((entry) => h('div', {},
+    h('p', {}, entry.items.map((item) => item.name).join(', ') || 'ארוחה חופשית', ' ',
+      entry.items.length > 0 && h('small', {}, `(${nutrition(roundTotals(sumItems(entry.items)))})`), ' ',
+      entry.estimated && h('span', { class: 'tag' }, 'הערכה'), ' ',
+      entry.free_meal && h('span', { class: 'tag' }, 'לא נספר')),
+    entry.photo_path && photo(entry.photo_path, slot.name))));
+}
+
+function photo(path, name) {
+  const image = h('img', { class: 'photo', alt: `התמונה של ארוחת ${name}` });
+  photoUrl(path).then((url) => { image.src = url; }, () => image.replaceWith(h('small', {}, 'התמונה לא נטענה.')));
+  return image;
+}
+
+function workout({ workout: done }) {
+  if (!done.type || done.type === 'rest') return null;
+  const { walk } = done;
+  const lines = [
+    ...(done.exercises ?? []).filter((exercise) => exercise.done).map((exercise) => `${state.exercises[exercise.exercise_id]?.name ?? exercise.name}: ${exerciseNumbers(exercise)}`),
+    done.extra_done && done.extra,
+    walk?.done && ['הליכה', walk.minutes && `${walk.minutes} דקות`, walk.speed && `${walk.speed} קמ"ש`, walk.incline && `שיפוע ${walk.incline}`, walk.calories && `${walk.calories} קלוריות`].filter(Boolean).join(' · '),
+    done.yoga?.done && 'יוגה',
+  ].filter(Boolean);
+  return h('section', {}, h('h3', {}, done.title),
+    lines.length ? h('ul', { class: 'list' }, lines.map((line) => h('li', {}, `✓ ${line}`))) : h('p', {}, 'לא סומן אימון.'));
+}

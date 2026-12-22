@@ -1,9 +1,11 @@
-import { chartGeometry, shortDate, today, weightProgress } from '../calc.js';
-import { currentWeight, saveWeight, state, updateDay, weights } from '../data.js';
-import { busy, field, h, numberInput, readNumber, redraw, saveFailed, svg, toast } from '../ui.js';
+import { addDays, chartGeometry, shortDate, today, weekStart, weekSummary, weightProgress } from '../calc.js';
+import { currentWeight, saveWeight, state, weights } from '../data.js';
+import { busy, field, h, icon, iconButton, numberInput, readNumber, redraw, saveFailed, svg, toast } from '../ui.js';
+import { historyCard } from './history.js';
 
 export async function renderProgress() {
   const screen = h('div', { class: 'stack' });
+  let summaryStart = weekStart(today());
 
   const draw = () => {
     const points = weights();
@@ -28,7 +30,7 @@ export async function renderProgress() {
     };
     const remove = async (point) => {
       try {
-        await updateDay(point.date, (day) => { day.weight = null; });
+        await saveWeight(point.date, null);
         toast('השקילה נמחקה');
       } catch (error) {
         console.error(error);
@@ -43,6 +45,8 @@ export async function renderProgress() {
         h('h2', {}, 'משקל (ק"ג)'),
         points.length ? chart(points, profile.target_weight) : h('p', {}, 'עוד אין שקילות. השקילה הראשונה תופיע כאן בגרף.'),
         h('p', {}, lost >= 0 ? `ירדתי ${lost} מתוך ${total} ק"ג` : `${-lost} ק"ג מעל המשקל ההתחלתי`)),
+      trophy(profile),
+      summary(summaryStart, (start) => { summaryStart = start; draw(); }),
       h('form', { class: 'card stack', onSubmit: save },
         h('h2', {}, 'שקילה חדשה'),
         h('div', { class: 'two' }, field('תאריך', date), field('משקל (ק"ג)', weight)),
@@ -52,11 +56,41 @@ export async function renderProgress() {
         h('summary', {}, 'כל השקילות'),
         h('ul', { class: 'rows' }, points.toReversed().map((point) => h('li', {},
           h('span', {}, `${shortDate(point.date)}: ${point.weight} ק"ג`),
-          h('button', { type: 'button', class: 'btn text', 'aria-label': `מחיקת השקילה מ-${shortDate(point.date)}`, onClick: () => remove(point) }, 'מחיקה'))))));
+          h('button', { type: 'button', class: 'btn text', 'aria-label': `מחיקת השקילה מ-${shortDate(point.date)}`, onClick: () => remove(point) }, 'מחיקה'))))),
+      historyCard());
   };
 
   draw();
   return screen;
+}
+
+function trophy({ goal_reached_at: reached, target_weight: target }) {
+  return h('section', { class: reached ? 'card trophy reached' : 'card trophy' }, icon('trophy'),
+    h('div', {}, h('h2', { class: 'h3' }, reached ? 'הגעת ליעד!' : 'הגביע מחכה לך'),
+      h('p', {}, reached ? `שקלת ${target} ק"ג או פחות ב-${shortDate(reached)}.` : `הוא יהפוך לצהוב כשתגיעי ל-${target} ק"ג.`)));
+}
+
+function summary(start, onPick) {
+  const now = today();
+  const current = weekStart(now);
+  const week = weekSummary(state.history, start, now, state.profile.workout_plan);
+  const first = state.history.at(-1)?.date ?? now;
+  const change = week.weightChange;
+  const weight = !week.weighed ? 'חסרה שקילה' : change === null ? 'שקילה ראשונה' : change === 0 ? 'בלי שינוי' : `${change < 0 ? 'ירידה' : 'עלייה'} של ${Math.abs(change)} ק"ג`;
+  const line = (name, value) => h('li', {}, h('span', {}, name), h('strong', {}, value));
+  return h('section', { class: 'card' },
+    h('h2', {}, 'סיכום שבועי'),
+    h('div', { class: 'week-nav' },
+      iconButton('chevron', 'השבוע הקודם', () => onPick(addDays(start, -7)), { disabled: start <= weekStart(first), class: 'icon-btn flip' }),
+      h('span', {}, `${shortDate(start)} עד ${shortDate(addDays(start, 6))}${start === current ? ' (השבוע)' : ''}`),
+      iconButton('chevron', 'השבוע הבא', () => onPick(addDays(start, 7)), { disabled: start >= current })),
+    h('ul', { class: 'rows' },
+      line('אימונים שהושלמו', `${week.workouts} מתוך ${week.plannedWorkouts}`),
+      line('ממוצע קלוריות ליום', week.averageCalories === null ? 'אין עדיין נתונים' : week.averageCalories.toLocaleString('he-IL')),
+      line('שינוי במשקל', weight)),
+    week.averageCalories !== null && h('small', {}, [
+      `הממוצע לפי ${week.loggedDays === 1 ? 'יום אחד שתועד' : `${week.loggedDays} ימים שתועדו`}.`,
+      start === current && 'היום ייכנס כשהוא ייגמר.', week.freeMeal && 'הארוחה החופשית לא נספרת.'].filter(Boolean).join(' ')));
 }
 
 function chart(points, target) {
