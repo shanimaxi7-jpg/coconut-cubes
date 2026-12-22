@@ -1,0 +1,9 @@
+# Vercel serves only the function. The site itself is on GitHub Pages.
+/index.html
+/manifest.webmanifest
+/css
+/js
+/fonts
+/images
+/data
+/*.md

@@ -1,0 +1,46 @@
+/* Fonts are served from the site itself, so no outside request is needed */
+@font-face { font-family: Rubik; src: url(../fonts/rubik-hebrew.woff2) format("woff2"); font-weight: 300 900; font-display: swap; unicode-range: U+0307-0308, U+0590-05FF, U+200C-2010, U+20AA, U+25CC, U+FB1D-FB4F; }
+@font-face { font-family: Rubik; src: url(../fonts/rubik-latin.woff2) format("woff2"); font-weight: 300 900; font-display: swap; unicode-range: U+0000-00FF, U+2000-200B, U+2011-206F, U+2212; }
+@font-face { font-family: Heebo; src: url(../fonts/heebo-hebrew.woff2) format("woff2"); font-weight: 100 900; font-display: swap; unicode-range: U+0307-0308, U+0590-05FF, U+200C-2010, U+20AA, U+25CC, U+FB1D-FB4F; }
+@font-face { font-family: Heebo; src: url(../fonts/heebo-latin.woff2) format("woff2"); font-weight: 100 900; font-display: swap; unicode-range: U+0000-00FF, U+2000-200B, U+2011-206F, U+2212; }
+
+:root {
+  --cream: #FDF3E5;
+  --sand: #F4E3CD;
+  --teal: #0B7A7C;
+  --mint: #9BD8C2;
+  --sun: #FCD37F;
+  --brown: #4A2511;
+  --green: #4F7A1E;
+  --red: #B3261E;
+  --line: #DFC6A5;
+  --shadow: 0 4px 14px rgb(74 37 17 / 8%);
+}
+
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  background: var(--sand);
+  color: var(--brown);
+  font: 400 16px/1.5 Heebo, Arial, sans-serif;
+  min-height: 100dvh;
+}
+h1, h2, h3, p { margin: 0; }
+h1 { font: 700 32px/1.2 Rubik, Arial, sans-serif; }
+h2 { font: 700 24px/1.25 Rubik, Arial, sans-serif; }
+h3 { font: 500 18px/1.3 Rubik, Arial, sans-serif; }
+small, .small { font-size: 13px; }
+:focus-visible { outline: 3px solid var(--teal); outline-offset: 2px; }
+[hidden] { display: none !important; }
+
+.page { max-width: 480px; margin: 0 auto; padding: 24px 16px; }
+.card { background: var(--cream); border: 1px solid var(--line); border-radius: 18px; box-shadow: var(--shadow); padding: 16px; }
+.logo { display: block; width: min(260px, 75%); height: auto; margin: 16px auto 24px; }
+
+.status { list-style: none; margin: 0; padding: 0; }
+.status li { display: flex; justify-content: space-between; gap: 12px; padding: 12px 0; }
+.status li + li { border-top: 1px solid var(--line); }
+.status b { font: 500 16px/1.5 Rubik, Arial, sans-serif; }
+.status .ok { color: var(--green); }
+.status .bad { color: var(--red); }

@@ -1,0 +1,15 @@
+{
+  "name": "קוקוס וקוביות",
+  "short_name": "קוקוס וקוביות",
+  "lang": "he",
+  "dir": "rtl",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#F4E3CD",
+  "theme_color": "#F4E3CD",
+  "icons": [
+    { "src": "images/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "images/icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}
