@@ -1,5 +1,5 @@
-import { DAY_LETTERS, DAY_NAMES, addDays, lastPerformance, planDays, shortDate, today, weekStart, weekday } from '../calc.js';
-import { getDay, moveExercises, state, updateDay } from '../data.js';
+import { DAY_LETTERS, DAY_NAMES, addDays, didSomething, lastPerformance, planDays, shortDate, today, weekStart, weekday } from '../calc.js';
+import { getDay, moveExercises, state, swapWorkouts, updateDay } from '../data.js';
 import { busy, checkbox, field, h, icon, numberInput, openSheet, readNumber, redraw, saveFailed, toast, weekPicker } from '../ui.js';
 
 let selected = null;
@@ -31,7 +31,8 @@ export async function renderWorkouts() {
       weekPicker(planDays(start, state.profile.start_date), date, DAY_LETTERS, DAY_NAMES, (next) => { selected = next; draw(); }),
       h('h2', {}, `יום ${DAY_NAMES[weekday(date)]}, ${shortDate(date)}`),
       h('section', { class: 'card stack' }, workoutBody(day, change, { full: true, locked: date > now })),
-      date <= now && moveButton(day, draw));
+      date <= now && moveButton(day, draw),
+      date >= now && !didSomething(day.workout) && swapButton(day, draw));
   };
 
   await draw();
@@ -168,4 +169,45 @@ function chooseExercises(left, move) {
     h('p', {}, `נשארו ${left.length} תרגילים. כדי שהאימון הבא לא יהיה עמוס, אפשר להעביר עד ${MAX_MOVED}.`),
     h('ul', { class: 'rows' }, boxes.map((box) => h('li', {}, h('label', { class: 'shop' }, box, h('span', {}, box.getAttribute('aria-label')))))),
     button));
+}
+
+// ---- Swapping two days of the same week ----
+
+const workoutName = ({ title, type }) => (!type || type === 'rest' ? 'מנוחה' : title);
+
+function swapButton(day, draw) {
+  const button = h('button', { type: 'button', class: 'btn second', onClick: () => busy(button, async () => {
+    try {
+      const dates = planDays(weekStart(day.date), state.profile.start_date).filter((date) => date >= today() && date !== day.date);
+      const days = (await Promise.all(dates.map((date) => getDay(date)))).filter((other) => !didSomething(other.workout));
+      chooseDay(day, days, draw);
+    } catch (error) {
+      console.error(error);
+      toast('לא הצלחתי לטעון את הימים. בדקי את החיבור לאינטרנט ונסי שוב.', true);
+    }
+  }) }, 'להחליף עם יום אחר');
+  return button;
+}
+
+function chooseDay(day, days, draw) {
+  const swap = async (other) => {
+    try {
+      await swapWorkouts(day.date, other.date);
+      dialog.close();
+      toast(`הוחלף עם ${dayName(other.date)} ✓`);
+    } catch (error) {
+      console.error(error);
+      saveFailed('ההחלפה');
+    }
+    await draw();
+  };
+  const dialog = openSheet('עם איזה יום להחליף?', h('div', { class: 'stack' },
+    h('p', {}, `ב${dayName(day.date)} מתוכנן: ${workoutName(day.workout)}. ההחלפה היא רק לשבוע הזה.`),
+    days.length
+      ? h('ul', { class: 'rows' }, days.map((other) => {
+        const button = h('button', { type: 'button', class: 'meal-name', onClick: () => busy(button, () => swap(other)) },
+          h('span', { class: 'strong' }, dayName(other.date)), h('small', {}, workoutName(other.workout)));
+        return h('li', {}, button, icon('swap'));
+      }))
+      : h('p', {}, 'לא נשאר השבוע יום אחר שאפשר להחליף איתו.')));
 }

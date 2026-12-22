@@ -179,7 +179,7 @@ async function readRows(path, token) {
 async function readDay(profile, token) {
   const now = today();
   const [rows, meals] = await Promise.all([
-    readRows(`/days?select=date,menu,food_log,workout,chat&date=gte.${addDays(now, -7)}&date=lte.${now}&order=date.desc`, token),
+    readRows(`/days?select=date,menu,food_log,workout,chat&date=gte.${addDays(now, -7)}&date=lte.${addDays(now, 1)}&order=date.desc`, token),
     readRows('/meals?select=id,name,calories,protein', token),
   ]);
   const saved = rows.find((row) => row.date === now);
@@ -189,7 +189,12 @@ async function readDay(profile, token) {
     menu: Object.keys(saved?.menu ?? {}).length ? saved.menu : menuForDate(profile.menu_plan, meals, now),
     workout: saved?.workout?.type ? saved.workout : workoutForDate(profile.workout_plan, [], now),
   };
-  return { profile, day, history: rows, meals, now };
+  const tomorrow = rows.find((row) => row.date > now)?.workout;
+  return {
+    profile, day, meals, now,
+    history: rows.filter((row) => row.date <= now),
+    tomorrowWorkout: tomorrow?.type ? tomorrow : workoutForDate(profile.workout_plan, [], addDays(now, 1)),
+  };
 }
 
 async function readFile(path, token) {

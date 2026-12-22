@@ -1,6 +1,7 @@
 // Reading and saving. Row Level Security limits every call to the signed-in user.
 import { supabase } from './supabase.js';
-import { SLOTS, addDays, goalReachedOn, isReplaced, menuForDate, nextWorkoutDate, planWeeks, today, weekStart, weekday, workoutForDate } from './calc.js';
+import { hold } from './update.js';
+import { SLOTS, addDays, goalReachedOn, isReplaced, menuForDate, planWeeks, today, weekStart, weekday, workoutForDate } from './calc.js';
 
 export const state = { userId: null, profile: null, meals: [], history: [], exercises: {}, loaded: false };
 
@@ -36,7 +37,7 @@ async function loadHistory() {
 }
 
 export async function saveProfile(changes) {
-  state.profile = check(await supabase.from('profile').update(changes).eq('user_id', state.userId).select().single());
+  state.profile = check(await hold(supabase.from('profile').update(changes).eq('user_id', state.userId).select().single()));
 }
 
 // Runs once at a time, so two screens cannot build two different menus
@@ -87,7 +88,9 @@ export async function getDay(date, { fresh = false } = {}) {
 }
 
 // Saves only if nobody else saved in the meantime. Otherwise it reloads and applies the change again.
-export async function updateDay(date, change) {
+export const updateDay = (date, change) => hold(saveDay(date, change));
+
+async function saveDay(date, change) {
   for (let attempt = 0; attempt < 4; attempt += 1) {
     const current = await getDay(date, { fresh: attempt > 0 });
     const next = structuredClone(current);
@@ -159,13 +162,35 @@ export async function comingMenus() {
 
 // ---- Changing the workout of one day ----
 
+// The next day with a workout: after the given date, and not in the past. It is read from the
+// days themselves, because two days can be swapped.
+async function nextWorkoutDate(date) {
+  let next = addDays(date, 1);
+  if (next < today()) next = today();
+  for (let count = 0; count < 8; count += 1, next = addDays(next, 1)) {
+    const { type } = (await getDay(next)).workout;
+    if (type && type !== 'rest') return next;
+  }
+  throw new Error('No workout day in the coming week');
+}
+
+// Swaps the workouts of two days. The weekly plan itself does not change.
+export async function swapWorkouts(first, second) {
+  const [a, b] = (await Promise.all([getDay(first), getDay(second)])).map((day) => structuredClone(day.workout));
+  await updateDay(first, (day) => { day.workout = b; });
+  try {
+    await updateDay(second, (day) => { day.workout = a; });
+  } catch (error) {
+    // Only one day was saved, so it goes back to what it was
+    await updateDay(first, (day) => { day.workout = a; });
+    throw error;
+  }
+}
+
 // Moves exercises to the next day with a workout, and returns its date. The next day is saved
 // first, so a failure in the middle never loses an exercise.
 export async function moveExercises(date, ids) {
-  let target = date;
-  do target = nextWorkoutDate(state.profile.workout_plan, target, today());
-  while (target && (await getDay(target)).workout.type === 'rest');
-  if (!target) throw new Error('No workout day in the plan');
+  const target = await nextWorkoutDate(date);
   const moved = (await getDay(date)).workout.exercises.filter((exercise) => ids.includes(exercise.exercise_id));
   await updateDay(target, ({ workout }) => {
     for (const exercise of moved) {
@@ -202,7 +227,7 @@ export function setWorkout(date, change) {
 // ---- Files: private, shown only with a signed link that expires ----
 
 async function upload(path, blob, contentType) {
-  check(await supabase.storage.from(BUCKET).upload(path, blob, { contentType }));
+  check(await hold(supabase.storage.from(BUCKET).upload(path, blob, { contentType })));
   return path;
 }
 

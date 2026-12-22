@@ -1,5 +1,5 @@
 // Past days: a list, and one day in a panel with its food, photos, workout, weight and chat
-import { DAY_NAMES, SLOTS, dayTotals, eatenEntries, shortDate, sumItems, today, weekday, workoutDone } from '../calc.js';
+import { DAY_NAMES, SLOTS, dayTotals, didSomething, eatenEntries, shortDate, sumItems, today, weekday, workoutDone } from '../calc.js';
 import { getDay, photoUrl, state } from '../data.js';
 import { nutrition } from '../meal-view.js';
 import { h, icon, openSheet, redraw } from '../ui.js';
@@ -7,8 +7,7 @@ import { exerciseNumbers } from './workouts.js';
 
 const PAGE = 7;
 
-const didSomething = ({ workout }) => Boolean(workout?.exercises?.some((exercise) => exercise.done) || workout?.walk?.done || workout?.yoga?.done || workout?.extra_done);
-const hasContent = (row) => row.food_log.length > 0 || row.weight !== null || didSomething(row);
+const hasContent = (row) => row.food_log.length > 0 || row.weight !== null || didSomething(row.workout);
 const dayTitle = (date) => `יום ${DAY_NAMES[weekday(date)]}, ${shortDate(date)}`;
 
 export function historyCard() {
@@ -20,7 +19,7 @@ export function historyCard() {
     rows.length
       ? h('ul', { class: 'rows' }, rows.slice(0, shown).map((row) => {
         const { calories } = dayTotals(row.food_log);
-        const text = [row.food_log.length > 0 && `${Math.round(calories).toLocaleString('he-IL')} קלוריות`, workoutDone(row.workout) ? 'אימון ✓' : didSomething(row) && 'אימון חלקי', row.weight !== null && `${row.weight} ק"ג`].filter(Boolean).join(' · ');
+        const text = [row.food_log.length > 0 && `${Math.round(calories).toLocaleString('he-IL')} קלוריות`, workoutDone(row.workout) ? 'אימון ✓' : didSomething(row.workout) && 'אימון חלקי', row.weight !== null && `${row.weight} ק"ג`].filter(Boolean).join(' · ');
         return h('li', {}, h('button', { type: 'button', class: 'meal-name', 'aria-label': `${dayTitle(row.date)}. ${text}`, onClick: () => openDay(row.date) },
           h('span', { class: 'strong' }, dayTitle(row.date)), h('small', {}, text)), icon('chevron'));
       }))

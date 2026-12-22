@@ -1,5 +1,5 @@
 // Describes the day to the model. All the numbers are calculated here and not by the model.
-import { DAY_NAMES, SLOTS, addDays, dayTotals, eatenEntries, isReplaced, menuForDate, sumItems, weekday, workoutForDate } from '../js/calc.js';
+import { DAY_NAMES, SLOTS, addDays, dayTotals, eatenEntries, isReplaced, menuForDate, sumItems, weekday } from '../js/calc.js';
 
 export const caloriesLeft = ({ profile, day }) => Math.round(profile.calorie_target - dayTotals(day.food_log).calories);
 
@@ -30,7 +30,7 @@ export function describeDay(data, exercises) {
     `התפריט של היום: ${describeMenu(Object.fromEntries(Object.entries(day.menu).filter(([slot]) => !isReplaced(day.food_log, slot))))}.`,
     `התפריט של מחר, ${tomorrow}: ${describeMenu(menuForDate(profile.menu_plan, meals, tomorrow))}.`,
     `האימון של היום: ${describeWorkout(day.workout, exercises)}.`,
-    `האימון של מחר: ${describeWorkout(workoutForDate(profile.workout_plan, [], tomorrow), exercises)}.`,
+    `האימון של מחר: ${describeWorkout(data.tomorrowWorkout, exercises)}.`,
     describeRules(profile),
   ].filter(Boolean).join('\n');
 }

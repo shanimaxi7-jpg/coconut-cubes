@@ -1,9 +1,12 @@
 import { supabase } from './supabase.js';
+import { hold } from './update.js';
 
 const API_URL = 'https://coconut-cubes.vercel.app/api/ask';
 
 // Throws an Error whose message can be shown on the screen
-export async function askAi(action, input) {
+export const askAi = (action, input) => hold(ask(action, input));
+
+async function ask(action, input) {
   const { data } = await supabase.auth.getSession();
   let response;
   try {

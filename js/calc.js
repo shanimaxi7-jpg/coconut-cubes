@@ -231,16 +231,8 @@ export function workoutForDate(workoutPlan, history, date) {
   };
 }
 
-// The next day with a workout: after the given date, and not in the past
-export function nextWorkoutDate(workoutPlan, date, now) {
-  let next = addDays(date, 1);
-  if (next < now) next = now;
-  for (let count = 0; count < 7; count += 1, next = addDays(next, 1)) {
-    const type = workoutPlan.days?.[weekday(next)]?.type;
-    if (type && type !== 'rest') return next;
-  }
-  return null;
-}
+// Anything that was already done on a day, also only part of it
+export const didSomething = (workout) => Boolean(workout?.exercises?.some((exercise) => exercise.done) || workout?.walk?.done || workout?.yoga?.done || workout?.extra_done);
 
 // Exercises that were moved to another day do not count
 export function workoutDone(workout) {

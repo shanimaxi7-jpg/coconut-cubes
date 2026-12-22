@@ -4,12 +4,14 @@ import { askAi } from '../ai.js';
 import { nutrition, recipe } from '../meal-view.js';
 import { busy, field, h, icon, openSheet, redraw, saveFailed, toast, weekPicker } from '../ui.js';
 import { openShopping } from './shopping.js';
+import { keepDraft } from '../update.js';
 
 let selected = null;
 let filters = [];
 let filterList = null;
 // What was typed stays when the screen is drawn again
 const home = { text: '', slot: 'lunch' };
+keepDraft(() => Boolean(home.text.trim()));
 
 export async function renderMenu() {
   const now = today();
@@ -131,6 +133,7 @@ function openSuggestion({ meal, note }, date, slot, draw) {
     try {
       await setMeal(date, slot, await addMeal(slot, meal));
       dialog.close();
+      home.text = '';
       toast('הארוחה נכנסה לתפריט ✓');
       await draw();
     } catch (error) {
