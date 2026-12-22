@@ -1,0 +1,58 @@
+// Describes the day to the model. All the numbers are calculated here and not by the model.
+import { DAY_NAMES, SLOTS, addDays, dayTotals, menuForDate, sumItems, weekday, workoutForDate } from '../js/calc.js';
+
+export const caloriesLeft = ({ profile, day }) => Math.round(profile.calorie_target - dayTotals(day.food_log).calories);
+
+// Calories for a meal: what the menu planned for it, but not more than what is left
+export function caloriesForMeal(data, slot, date) {
+  const share = { breakfast: 0.25, lunch: 0.33, snack: 0.13, dinner: 0.29 }[slot];
+  const menu = date === data.now ? data.day.menu : menuForDate(data.profile.menu_plan, data.meals, date);
+  const planned = menu[slot]?.calories ?? Math.round(data.profile.calorie_target * share);
+  if (date !== data.now) return planned;
+  const left = caloriesLeft(data);
+  return left >= 150 ? Math.min(planned, left) : planned;
+}
+
+export function describeDay(data, exercises) {
+  const { profile, day, history, meals, now } = data;
+  const totals = dayTotals(day.food_log);
+  const left = caloriesLeft(data);
+  const tomorrow = addDays(now, 1);
+  const logged = history.filter((row) => row.date < now && row.food_log.some((entry) => !entry.free_meal && entry.items.length));
+  const average = logged.length ? Math.round(logged.reduce((sum, row) => sum + dayTotals(row.food_log).calories, 0) / logged.length) : null;
+
+  return [
+    `היום: ${now}, יום ${DAY_NAMES[weekday(now)]}.`,
+    `יעד קלוריות: ${profile.calorie_target}. נאכל: ${Math.round(totals.calories)}. ${left >= 0 ? `נשארו: ${left}` : `חריגה של: ${-left}`}.`,
+    `יעד חלבון: ${profile.protein_target} גרם. נאכל: ${Math.round(totals.protein)} גרם.`,
+    average !== null && `ממוצע קלוריות בימים האחרונים שתועדו: ${average}.`,
+    `מה נאכל היום: ${day.food_log.filter((entry) => entry.items.length).map(describeEntry).join('; ') || 'עוד לא תועד אוכל'}.`,
+    `התפריט של היום: ${describeMenu(day.menu)}.`,
+    `התפריט של מחר, ${tomorrow}: ${describeMenu(menuForDate(profile.menu_plan, meals, tomorrow))}.`,
+    `האימון של היום: ${describeWorkout(day.workout, exercises)}.`,
+    `האימון של מחר: ${describeWorkout(workoutForDate(profile.workout_plan, [], tomorrow), exercises)}.`,
+    describeRules(profile),
+  ].filter(Boolean).join('\n');
+}
+
+export const describeRules = (profile) => (profile.food_rules ? `העדפות האוכל שלה: ${profile.food_rules}` : '');
+
+export const describeExercises = (exercises) => `תרגילים מוכרים (exercise_id: שם): ${Object.entries(exercises).map(([id, { name }]) => `${id}: ${name}`).join(', ')}.`;
+
+const slotName = (id) => SLOTS.find((slot) => slot.id === id)?.name ?? '';
+
+function describeEntry(entry) {
+  const { calories, protein } = sumItems(entry.items);
+  return `${slotName(entry.slot)}: ${entry.items.map((item) => item.name).join(', ')} (${calories} קלוריות, ${protein} גרם חלבון${entry.free_meal ? ', ארוחה חופשית שלא נספרת' : ''})`;
+}
+
+const describeMenu = (menu) => SLOTS.filter(({ id }) => menu[id])
+  .map(({ id, name }) => `${name} (${id}): ${menu[id].name}, ${menu[id].calories} קלוריות`).join('; ') || 'אין תפריט';
+
+function describeWorkout(workout, exercises) {
+  if (!workout?.type || workout.type === 'rest') return 'מנוחה';
+  const list = (workout.exercises ?? []).filter((exercise) => !exercise.moved_to).map((exercise) =>
+    `${exercises[exercise.exercise_id]?.name ?? exercise.name} (${exercise.exercise_id}) ${exercise.sets}x${exercise.reps}${exercise.weight ? ` עם ${exercise.weight} ק"ג` : ''}${exercise.done ? ', בוצע' : ''}`);
+  const walk = workout.walk && `הליכה${workout.walk.minutes ? ` ${workout.walk.minutes} דקות` : ''}${workout.walk.incline ? ` בשיפוע ${workout.walk.incline}` : ''}${workout.walk.done ? ', בוצעה' : ''}`;
+  return [workout.title, workout.extra, walk, ...list].filter(Boolean).join('; ');
+}

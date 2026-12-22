@@ -11,7 +11,7 @@ export async function askAi(action, input) {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${data.session?.access_token}` },
       body: JSON.stringify({ action, ...input }),
-      signal: AbortSignal.timeout(50_000),
+      signal: AbortSignal.timeout(80_000),
     });
   } catch {
     throw new Error(navigator.onLine ? 'ה-AI לא זמין כרגע. אפשר להזין ידנית.' : 'אין חיבור לאינטרנט. אפשר לנסות שוב כשיהיה חיבור.');

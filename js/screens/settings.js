@@ -1,6 +1,6 @@
 import { supabase } from '../supabase.js';
 import { goalsAfterStartChange, today } from '../calc.js';
-import { currentWeight, saveProfile, saveWeight, state, weights } from '../data.js';
+import { currentWeight, saveProfile, saveWeight, state, syncGoal, weights } from '../data.js';
 import { busy, field, h, numberInput, readNumber, redraw, saveFailed, toast } from '../ui.js';
 
 export async function renderSettings() {
@@ -16,6 +16,8 @@ export async function renderSettings() {
     const protein = numberInput(profile.protein_target, { min: '1', max: '400', step: '1', required: true });
     const startWeight = numberInput(profile.start_weight, { min: '30', max: '250', required: true });
     const current = numberInput(weightNow, { min: '30', max: '250', required: true });
+    const foodRules = h('textarea', { rows: '3', maxlength: '600', placeholder: 'למשל: בלי קטניות, אוהבת שייקים' });
+    foodRules.value = profile.food_rules ?? '';
     const button = h('button', { type: 'submit', class: 'btn' }, 'שמור');
 
     const save = (event) => {
@@ -24,6 +26,7 @@ export async function renderSettings() {
         const changes = {
           calorie_target: readNumber(calories), target_weight: readNumber(targetWeight), target_date: targetDate.value,
           protein_target: readNumber(protein), start_weight: readNumber(startWeight),
+          food_rules: foodRules.value.trim() || null,
         };
         if (changes.start_weight !== profile.start_weight) {
           const updated = goalsAfterStartChange(profile, changes.start_weight);
@@ -35,6 +38,7 @@ export async function renderSettings() {
           const [first] = weights();
           if (first && first.weight === profile.start_weight && changes.start_weight !== profile.start_weight) await saveWeight(first.date, changes.start_weight);
           await saveProfile(changes);
+          await syncGoal();
           if (readNumber(current) !== weightNow) await saveWeight(today(), readNumber(current));
           draw();
           toast('נשמר ✓');
@@ -53,6 +57,8 @@ export async function renderSettings() {
         h('section', { class: 'card stack' }, h('h2', {}, 'משקלים'),
           h('div', { class: 'two' }, field('משקל התחלתי (ק"ג)', startWeight), field('משקל נוכחי (ק"ג)', current)),
           h('small', {}, 'שינוי במשקל הנוכחי נרשם כשקילה של היום. שינוי במשקל ההתחלתי מחשב מחדש את יעד המשקל והחלבון, אלא אם שינית אותם בעצמך.')),
+        h('section', { class: 'card stack' }, h('h2', {}, 'העדפות אוכל'),
+          field('מה ה-AI צריך לדעת כשהוא מציע אוכל', foodRules, 'הצעות תמיד בלי מוצרי חלב. כאן אפשר להוסיף מה עוד לא מתאים לך.')),
         button),
       h('button', { type: 'button', class: 'btn second', onClick: () => supabase.auth.signOut({ scope: 'local' }) }, 'יציאה'));
   };

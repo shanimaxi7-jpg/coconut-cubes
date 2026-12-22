@@ -140,3 +140,12 @@ summary { min-height: 28px; cursor: pointer; font: 500 18px/1.5 Rubik, Arial, sa
   .sheet[open] { animation: rise .2s ease-out; }
   @keyframes rise { from { transform: translateY(24px); opacity: 0; } }
 }
+
+/* ---- Menu help ---- */
+.swap { display: grid; justify-items: center; gap: 2px; min-width: 60px; min-height: 52px; padding: 4px; border: 0; border-radius: 12px; background: var(--mint); font-size: 13px; }
+.row-link { display: flex; align-items: center; gap: 12px; width: 100%; text-align: start; }
+.row-link :last-child { margin-inline-start: auto; }
+.btn .icon { vertical-align: middle; margin-inline-end: 8px; }
+.btn.sweet { background: var(--sun); color: var(--brown); }
+.shop { display: flex; align-items: center; gap: 12px; flex: 1; min-height: 44px; cursor: pointer; }
+.bought span { text-decoration: line-through; }

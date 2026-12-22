@@ -2,8 +2,9 @@
 /index.html
 /manifest.webmanifest
 /css
-/js
+/js/*
+!/js/calc.js
 /fonts
 /images
-/data
+/data/filters.json
 /*.md

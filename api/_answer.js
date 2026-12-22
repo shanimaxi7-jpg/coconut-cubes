@@ -1,0 +1,118 @@
+// Checks every answer of the model. Nothing is used before its structure is checked.
+import { SLOTS, addDays, sumItems } from '../js/calc.js';
+
+const SLOT_IDS = SLOTS.map((slot) => slot.id);
+const UNITS = ['גרם', 'מ"ל', 'יחידה', 'כף', 'כפית', 'פרוסה'];
+
+const bad = (what) => new Error(`The answer has the wrong structure: ${what}`);
+
+function string(value, max, what) {
+  if (typeof value !== 'string' || !value.trim()) throw bad(what);
+  return value.trim().slice(0, max);
+}
+function number(value, min, max, what) {
+  if (!Number.isFinite(value) || value < min || value > max) throw bad(what);
+  return value;
+}
+function array(value, min, max, what) {
+  if (!Array.isArray(value) || value.length < min || value.length > max) throw bad(what);
+  return value;
+}
+
+const readFood = (item) => ({
+  name: string(item?.name, 120, 'food name'),
+  amount: typeof item.amount === 'string' ? item.amount.trim().slice(0, 60) : '',
+  calories: Math.round(number(item.calories, 0, 5000, 'calories')),
+  protein: Math.round(number(item.protein, 0, 500, 'protein')),
+});
+
+const readMeal = (meal) => ({
+  name: string(meal?.name, 120, 'meal name'),
+  calories: Math.round(number(meal.calories, 1, 3000, 'meal calories')),
+  protein: Math.round(number(meal.protein, 0, 300, 'meal protein')),
+  ingredients: array(meal.ingredients, 1, 25, 'ingredients').map((ingredient) => ({
+    item: string(ingredient?.item, 80, 'ingredient'),
+    amount: number(ingredient.amount, 0, 5000, 'ingredient amount'),
+    unit: UNITS.includes(ingredient.unit) ? ingredient.unit : 'יחידה',
+  })),
+  steps: array(meal.steps, 1, 12, 'steps').map((step) => string(step, 400, 'step')),
+});
+
+// ---- Dairy ----
+
+const DAIRY = "חלב|חלבי|חלבית|גבינה|גבינת|גבינות|קוטג['׳]?|יוגורט|שמנת|חמאה|חמאת|מוצרלה|פרמזן|פטה|ריקוטה|מסקרפונה|צפתית|קשקבל|חלומי|צ['׳]דר|גאודה|אמנטל|סקיר|מעדן|קפיר|אשל|גלידה|גלידת|קרם פרש";
+const PLANT = 'סויה|קוקוס|שקדים|שיבולת שועל|קשיו|אורז|בוטנים|אגוזים|שומשום|בננה|טבעוני|צמחי|פרווה';
+// Hebrew letters on both sides are checked, so "חלבון" is not read as "חלב"
+const DAIRY_WORD = new RegExp(`(?<![א-ת])[ובהלמ]{0,2}(?:${DAIRY})(?![א-ת])`);
+const PLANT_PHRASE = new RegExp(`(?:${DAIRY})\\s+(?:על בסיס\\s+)?(?:${PLANT})[א-ת]{0,2}(?![א-ת])`, 'g');
+const WITHOUT_DAIRY = /(?:ללא|בלי|נטול)\s+(?:מוצרי\s+)?חלב/g;
+// These two are also the colour white, so they count only as the first word
+const LABANE = /^\s*(?:לבן|לבנה|לאבנה)(?![א-ת])/;
+
+export function hasDairy(text) {
+  const clean = text.replace(PLANT_PHRASE, '').replace(WITHOUT_DAIRY, '');
+  return DAIRY_WORD.test(clean) || LABANE.test(clean);
+}
+
+const mealHasDairy = (meal) => hasDairy(meal.name) || meal.ingredients.some((ingredient) => hasDairy(ingredient.item));
+
+// ---- One reader for each action ----
+
+export function readEstimate(result, mustAnswer) {
+  if (result.status === 'question' && !mustAnswer) return { question: string(result.question, 300, 'question') };
+  const items = array(result.items, 1, 20, 'items').map(readFood);
+  return { estimated: true, items, total: sumItems(items) };
+}
+
+export function readSuggestion(result) {
+  const meal = readMeal(result.meal);
+  return { estimated: true, meal, note: typeof result.note === 'string' ? result.note.trim().slice(0, 300) : '', dairy: mealHasDairy(meal) };
+}
+
+export function readSweet(result) {
+  const item = readFood(result);
+  return { estimated: true, item, dairy: hasDairy(`${item.name} ${item.amount}`) };
+}
+
+export const readTranscript = (result) => ({ text: typeof result.text === 'string' ? result.text.trim().slice(0, 600) : '' });
+
+export function readChat(result, now, exercises) {
+  const answer = { text: string(result.text, 1500, 'chat text') };
+  if (result.proposed_change) {
+    answer.proposed_change = readChange(result.proposed_change, now, exercises);
+    answer.dairy = answer.proposed_change.kind === 'meal' && mealHasDairy(answer.proposed_change.meal);
+  }
+  return answer;
+}
+
+function readChange(change, now, exercises) {
+  const slot = () => (SLOT_IDS.includes(change.slot) ? change.slot : (() => { throw bad('slot'); })());
+  if (change.kind === 'log') return { kind: 'log', date: now, slot: slot(), items: array(change.items, 1, 20, 'items').map(readFood) };
+
+  const date = change.date || now;
+  if (!/^\d{4}-\d\d-\d\d$/.test(date) || date < now || date > addDays(now, 6)) throw bad('date');
+  if (change.kind === 'meal') return { kind: 'meal', date, slot: slot(), meal: readMeal(change.meal) };
+  if (change.kind !== 'workout') throw bad('kind');
+
+  const { workout } = change;
+  if (!['strength', 'walk', 'yoga', 'rest'].includes(workout?.type)) throw bad('workout type');
+  const list = workout.type === 'strength' ? array(workout.exercises, 1, 15, 'exercises') : [];
+  return {
+    kind: 'workout', date,
+    workout: {
+      type: workout.type,
+      title: string(workout.title, 80, 'workout title'),
+      exercises: list.map((exercise) => {
+        const known = Object.hasOwn(exercises, exercise.exercise_id ?? '') ? exercise.exercise_id : null;
+        const name = known ? exercises[known].name : string(exercise.name, 80, 'exercise name');
+        return {
+          exercise_id: known ?? `custom:${name}`, name,
+          sets: Math.round(number(exercise.sets, 1, 20, 'sets')), reps: Math.round(number(exercise.reps, 1, 200, 'reps')),
+          weight: Number.isFinite(exercise.weight) && exercise.weight > 0 && exercise.weight <= 500 ? exercise.weight : null,
+        };
+      }),
+      minutes: Number.isFinite(workout.minutes) && workout.minutes > 0 && workout.minutes <= 600 ? workout.minutes : null,
+      incline: Number.isFinite(workout.incline) && workout.incline >= 0 && workout.incline <= 30 ? workout.incline : null,
+    },
+  };
+}

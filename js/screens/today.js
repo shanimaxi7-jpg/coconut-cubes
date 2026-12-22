@@ -1,8 +1,9 @@
 import { SLOTS, dayTotals, daysBetween, progress, sumItems, today, weekday, weightProgress } from '../calc.js';
-import { currentWeight, getDay, removePhoto, state, updateDay } from '../data.js';
-import { checkbox, h, iconButton, openSheet, progressBar, redraw, saveFailed } from '../ui.js';
+import { currentWeight, getDay, removeFile, state, updateDay } from '../data.js';
+import { checkbox, h, icon, iconButton, openSheet, progressBar, redraw, saveFailed } from '../ui.js';
 import { openLog } from './log.js';
 import { openMeal } from './menu.js';
+import { openSweet } from './sweet.js';
 import { workoutBody } from './workouts.js';
 
 export async function renderToday() {
@@ -17,7 +18,8 @@ export async function renderToday() {
       goalRow(date),
       targets(day),
       h('section', { class: 'stack small-gap', 'aria-label': 'ארוחות היום' }, SLOTS.map((slot) => mealCard(day, slot, change, draw))),
-      h('section', { class: 'card stack' }, workoutBody(day, change)));
+      h('section', { class: 'card stack' }, workoutBody(day, change)),
+      h('button', { type: 'button', class: 'btn sweet', onClick: () => openSweet(date, draw) }, icon('sweet'), 'בא לי מתוק'));
   };
 
   // Every change is saved first and then drawn, so the screen always shows what is saved
@@ -116,7 +118,7 @@ function loggedEntry(day, entry, change, draw) {
   const names = entry.items.map((item) => item.name).join(', ');
   const remove = async () => {
     const saved = await change((next) => { next.food_log = next.food_log.filter((item) => item.id !== entry.id); });
-    if (saved && entry.photo_path) removePhoto(entry.photo_path);
+    if (saved && entry.photo_path) removeFile(entry.photo_path);
   };
   return h('div', { class: 'logged' },
     h('button', { type: 'button', class: 'meal-name', 'aria-label': `תיקון: ${names}`, onClick: () => openLog({ date: day.date, slot: entry.slot, entry, onSaved: draw }) },

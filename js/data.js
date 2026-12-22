@@ -1,6 +1,6 @@
 // Reading and saving. Row Level Security limits every call to the signed-in user.
 import { supabase } from './supabase.js';
-import { menuForDate, planWeeks, today, workoutForDate } from './calc.js';
+import { SLOTS, addDays, goalReachedOn, menuForDate, nextWorkoutDate, planWeeks, today, weekStart, weekday, workoutForDate } from './calc.js';
 
 export const state = { userId: null, profile: null, meals: [], history: [], exercises: {}, loaded: false };
 
@@ -30,9 +30,9 @@ export async function loadAll(userId) {
   Object.assign(state, { profile, meals, history, exercises, loaded: true });
 }
 
-// Weights and past workouts, newest first
+// Weights, workouts and food of past days, newest first
 async function loadHistory() {
-  return supabase.from('days').select('date, weight, workout').order('date', { ascending: false }).limit(400).then(check);
+  return supabase.from('days').select('date, weight, workout, food_log').order('date', { ascending: false }).limit(400).then(check);
 }
 
 export async function saveProfile(changes) {
@@ -62,6 +62,7 @@ function emptyDay(date) {
     food_log: [],
     workout: workoutForDate(state.profile.workout_plan, state.history, date) ?? {},
     weight: null,
+    chat: [],
     updated_at: null,
   };
 }
@@ -71,7 +72,8 @@ function completeDay(row) {
   const empty = emptyDay(row.date);
   return {
     ...row,
-    menu: Object.keys(row.menu).length ? row.menu : empty.menu,
+    // The menu of a coming day always comes from the weekly plan
+    menu: row.date <= today() && Object.keys(row.menu).length ? row.menu : empty.menu,
     workout: row.workout.type ? row.workout : empty.workout,
   };
 }
@@ -90,7 +92,7 @@ export async function updateDay(date, change) {
     const current = await getDay(date, { fresh: attempt > 0 });
     const next = structuredClone(current);
     change(next);
-    const fields = { menu: next.menu, food_log: next.food_log, workout: next.workout, weight: next.weight };
+    const fields = { menu: date > today() ? {} : next.menu, food_log: next.food_log, workout: next.workout, weight: next.weight, chat: next.chat };
     const result = current.updated_at
       ? await supabase.from('days').update(fields).eq('date', date).eq('updated_at', current.updated_at).select().maybeSingle()
       : await supabase.from('days').insert({ ...fields, date }).select().maybeSingle();
@@ -105,25 +107,109 @@ export async function updateDay(date, change) {
   throw new Error('conflict');
 }
 
-function remember({ date, weight, workout }) {
-  state.history = [{ date, weight, workout }, ...state.history.filter((row) => row.date !== date)]
+function remember({ date, weight, workout, food_log }) {
+  state.history = [{ date, weight, workout, food_log }, ...state.history.filter((row) => row.date !== date)]
     .sort((a, b) => b.date.localeCompare(a.date));
 }
 
 export const weights = () => state.history.filter((row) => row.weight !== null).map(({ date, weight }) => ({ date, weight })).reverse();
 export const currentWeight = () => weights().at(-1)?.weight ?? state.profile.start_weight;
 
-export const saveWeight = (date, weight) => updateDay(date, (day) => { day.weight = weight; });
+// null deletes the weigh-in
+export async function saveWeight(date, weight) {
+  await updateDay(date, (day) => { day.weight = weight; });
+  if (state.profile.start_weight) await syncGoal();
+}
 
-// ---- Photos: private, shown only with a signed link that expires ----
+// The trophy follows the weigh-ins, also when one is corrected or deleted
+export async function syncGoal() {
+  const reached = goalReachedOn(weights(), state.profile.target_weight);
+  if (reached !== state.profile.goal_reached_at) await saveProfile({ goal_reached_at: reached });
+}
 
-export async function uploadPhoto(blob) {
-  const path = `${state.userId}/photos/${crypto.randomUUID()}.jpg`;
-  check(await supabase.storage.from(BUCKET).upload(path, blob, { contentType: 'image/jpeg' }));
+// ---- Changing the menu of one day ----
+
+export async function setMeal(date, slot, meal) {
+  if (date <= today()) {
+    await updateDay(date, (day) => { day.menu[slot] = { id: meal.id, name: meal.name, calories: meal.calories, protein: meal.protein }; });
+    return;
+  }
+  const plan = structuredClone(state.profile.menu_plan);
+  plan[weekStart(date)][weekday(date)][slot] = meal.id;
+  await saveProfile({ menu_plan: plan });
+  days.delete(date);
+}
+
+// A meal that the AI suggested joins the meal bank, so it has instructions and a shopping list
+export async function addMeal(slot, { name, calories, protein, ingredients, steps }) {
+  const row = { name, calories, protein, ingredients, steps, meal_type: slot, tags: [], source: 'ai' };
+  const meal = check(await supabase.from('meals').insert(row).select().single());
+  state.meals = [...state.meals, meal];
+  return meal;
+}
+
+// The menus of the coming seven days, without meals that were already eaten today
+export async function comingMenus() {
+  const now = today();
+  const list = await Promise.all(Array.from({ length: 7 }, (_, index) => getDay(addDays(now, index))));
+  return list.map((day) => Object.fromEntries(SLOTS
+    .filter(({ id }) => day.menu[id] && !day.food_log.some((entry) => entry.slot === id && entry.source === 'menu'))
+    .map(({ id }) => [id, day.menu[id]])));
+}
+
+// ---- Changing the workout of one day ----
+
+// Moves exercises to the next day with a workout, and returns its date. The next day is saved
+// first, so a failure in the middle never loses an exercise.
+export async function moveExercises(date, ids) {
+  let target = date;
+  do target = nextWorkoutDate(state.profile.workout_plan, target, today());
+  while (target && (await getDay(target)).workout.type === 'rest');
+  if (!target) throw new Error('No workout day in the plan');
+  const moved = (await getDay(date)).workout.exercises.filter((exercise) => ids.includes(exercise.exercise_id));
+  await updateDay(target, ({ workout }) => {
+    for (const exercise of moved) {
+      if (workout.exercises.some((item) => item.exercise_id === exercise.exercise_id)) continue;
+      workout.exercises.push({ ...exercise, done: false, moved_from: date });
+    }
+  });
+  await updateDay(date, ({ workout }) => {
+    for (const exercise of workout.exercises) if (ids.includes(exercise.exercise_id)) exercise.moved_to = target;
+  });
+  return target;
+}
+
+// change: a workout that was approved in the chat. Exercises that were already done stay ticked.
+export function setWorkout(date, change) {
+  return updateDay(date, (day) => {
+    const before = day.workout;
+    const keepsExtra = change.type === 'strength' && before.type === 'strength';
+    day.workout = {
+      type: change.type,
+      title: change.title,
+      extra: keepsExtra ? before.extra : null,
+      extra_done: keepsExtra ? before.extra_done : false,
+      exercises: change.exercises.map((exercise) => {
+        const existing = before.exercises?.find((item) => item.exercise_id === exercise.exercise_id);
+        return { ...exercise, done: existing?.done ?? false, moved_from: existing?.moved_from ?? null };
+      }),
+      walk: change.type === 'walk' ? { minutes: change.minutes, speed: null, incline: change.incline, calories: null, done: false } : null,
+      yoga: change.type === 'yoga' ? { done: false } : null,
+    };
+  });
+}
+
+// ---- Files: private, shown only with a signed link that expires ----
+
+async function upload(path, blob, contentType) {
+  check(await supabase.storage.from(BUCKET).upload(path, blob, { contentType }));
   return path;
 }
 
-export const removePhoto = (path) => supabase.storage.from(BUCKET).remove([path]);
+export const uploadPhoto = (blob) => upload(`${state.userId}/photos/${crypto.randomUUID()}.jpg`, blob, 'image/jpeg');
+export const uploadVoice = (blob) => upload(`${state.userId}/voice/${crypto.randomUUID()}.wav`, blob, 'audio/wav');
+
+export const removeFile = (path) => supabase.storage.from(BUCKET).remove([path]);
 
 export async function photoUrl(path) {
   return check(await supabase.storage.from(BUCKET).createSignedUrl(path, 3600)).signedUrl;

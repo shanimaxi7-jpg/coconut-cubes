@@ -1,6 +1,6 @@
 // The panel for logging food: writing, photo, estimate card, correction and manual entry
 import { SLOTS, sumItems } from '../calc.js';
-import { photoUrl, removePhoto, updateDay, uploadPhoto } from '../data.js';
+import { photoUrl, removeFile, updateDay, uploadPhoto } from '../data.js';
 import { askAi, shrinkPhoto } from '../ai.js';
 import { busy, field, h, iconButton, numberInput, openSheet, readNumber, saveFailed, toast } from '../ui.js';
 
@@ -18,7 +18,7 @@ export function openLog({ date, slot, entry = null, file = null, onSaved }) {
   const dialog = openSheet(slotName(slot), body, {
     onClose: () => {
       closed = true;
-      if (!draft.saved && !entry && draft.photoPath) removePhoto(draft.photoPath);
+      if (!draft.saved && !entry && draft.photoPath) removeFile(draft.photoPath);
     },
   });
   const show = (...content) => { if (!closed) body.replaceChildren(...content.flat().filter(Boolean)); };
@@ -89,7 +89,7 @@ export function openLog({ date, slot, entry = null, file = null, onSaved }) {
     }
     try {
       const path = await uploadPhoto(blob);
-      if (closed) { removePhoto(path); return undefined; }
+      if (closed) { removeFile(path); return undefined; }
       draft.photoPath = path;
     } catch (error) {
       console.error(error);

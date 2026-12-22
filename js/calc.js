@@ -133,6 +133,50 @@ export function menuForDate(menuPlan, meals, date) {
   return menu;
 }
 
+// ---- Replacing a meal ----
+
+const SIMILAR_CALORIES = 50;
+
+export const matchesFilters = (meal, filters) => filters.every((filter) => meal.tags.includes(filter));
+
+// Another meal of the same type, up to 50 calories apart. Meals that are not in the week come first.
+export function findReplacement(meals, current, slot, filters, weekIds) {
+  const options = meals.filter((meal) => meal.meal_type === slot && meal.id !== current.id
+    && Math.abs(meal.calories - current.calories) <= SIMILAR_CALORIES && matchesFilters(meal, filters));
+  const fresh = options.filter((meal) => !weekIds.includes(meal.id));
+  const list = fresh.length ? fresh : options;
+  return list[Math.floor(Math.random() * list.length)] ?? null;
+}
+
+// Something sweet from the meal bank: one that fits, or the lightest one when none does
+export function sweetFromBank(meals, caloriesLeft) {
+  const sweets = meals.filter((meal) => meal.meal_type === 'snack' && meal.tags.includes('מתוק')).sort((a, b) => a.calories - b.calories);
+  const fitting = sweets.filter((meal) => meal.calories <= caloriesLeft);
+  return fitting[Math.floor(Math.random() * fitting.length)] ?? sweets[0] ?? null;
+}
+
+// ---- Shopping list ----
+
+// days: the menus of the coming days. Equal ingredients with equal units become one line.
+export function shoppingList(menus, meals) {
+  const items = new Map();
+  for (const menu of menus) {
+    for (const { id } of Object.values(menu)) {
+      for (const { item, amount, unit } of meals.find((meal) => meal.id === id)?.ingredients ?? []) {
+        const key = `${item}|${unit}`;
+        const line = items.get(key) ?? { key, item, unit, amount: 0 };
+        line.amount = round1(line.amount + Number(amount));
+        items.set(key, line);
+      }
+    }
+  }
+  return [...items.values()].sort((a, b) => a.item.localeCompare(b.item, 'he'));
+}
+
+// checked: rows of { key, amount, date }. A tick holds for a week, and only while the amount did not grow.
+export const isBought = (line, checked, now) =>
+  checked.some((row) => row.key === line.key && row.amount >= line.amount && daysBetween(row.date, now) < 7);
+
 // ---- Workouts ----
 
 // history: rows of { date, workout }, newest first
@@ -169,6 +213,49 @@ export function workoutForDate(workoutPlan, history, date) {
     yoga: plan.yoga ? { done: false } : null,
   };
 }
+
+// The next day with a workout: after the given date, and not in the past
+export function nextWorkoutDate(workoutPlan, date, now) {
+  let next = addDays(date, 1);
+  if (next < now) next = now;
+  for (let count = 0; count < 7; count += 1, next = addDays(next, 1)) {
+    const type = workoutPlan.days?.[weekday(next)]?.type;
+    if (type && type !== 'rest') return next;
+  }
+  return null;
+}
+
+// Exercises that were moved to another day do not count
+export function workoutDone(workout) {
+  if (!workout?.type) return false;
+  const exercises = (workout.exercises ?? []).filter((exercise) => !exercise.moved_to);
+  if (!exercises.every((exercise) => exercise.done)) return false;
+  return workout.type === 'strength' ? exercises.length > 0 : Boolean(workout.walk?.done || workout.yoga?.done);
+}
+
+// ---- Weekly summary, Sunday to Saturday ----
+
+// rows: { date, weight, workout, food_log }, newest first. Today is left out of the average until it ends.
+export function weekSummary(rows, start, now, workoutPlan) {
+  const end = addDays(start, 6);
+  const week = rows.filter((row) => row.date >= start && row.date <= end);
+  const logged = week.filter((row) => row.date < now && row.food_log.some((entry) => !entry.free_meal && entry.items.length));
+  const total = logged.reduce((sum, row) => sum + dayTotals(row.food_log).calories, 0);
+  const weighed = week.filter((row) => row.weight !== null);
+  const before = rows.find((row) => row.date < start && row.weight !== null) ?? (weighed.length > 1 ? weighed.at(-1) : null);
+  return {
+    workouts: week.filter((row) => workoutDone(row.workout)).length,
+    plannedWorkouts: (workoutPlan.days ?? []).filter((day) => day.type !== 'rest').length,
+    loggedDays: logged.length,
+    averageCalories: logged.length ? Math.round(total / logged.length) : null,
+    weighed: weighed.length > 0,
+    weightChange: weighed.length && before ? round1(weighed[0].weight - before.weight) : null,
+    freeMeal: week.some((row) => row.food_log.some((entry) => entry.free_meal)),
+  };
+}
+
+// The first weigh-in that reached the target, or null
+export const goalReachedOn = (points, target) => points.find((point) => point.weight <= target)?.date ?? null;
 
 // ---- Weight chart ----
 
