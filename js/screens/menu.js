@@ -1,4 +1,4 @@
-import { DAY_LETTERS, DAY_NAMES, SLOTS, addDays, findReplacement, planDays, shortDate, sumItems, today, weekStart, weekday } from '../calc.js';
+import { DAY_LETTERS, DAY_NAMES, SLOTS, addDays, findReplacement, isReplaced, planDays, shortDate, sumItems, today, weekStart, weekday } from '../calc.js';
 import { addMeal, getDay, setMeal, state } from '../data.js';
 import { askAi } from '../ai.js';
 import { nutrition, recipe } from '../meal-view.js';
@@ -62,7 +62,8 @@ function filterPills(draw) {
 }
 
 function mealCard(day, slot, meal, canChange, draw) {
-  const eaten = day.food_log.some((entry) => entry.slot === slot.id && entry.source === 'menu');
+  const replaced = isReplaced(day.food_log, slot.id);
+  const eaten = replaced || day.food_log.some((entry) => entry.slot === slot.id && entry.source === 'menu');
   const replace = async () => {
     const week = Array.from({ length: 7 }, (_, index) => addDays(weekStart(day.date), index));
     const menus = await Promise.all(week.map((date) => getDay(date)));
@@ -84,7 +85,7 @@ function mealCard(day, slot, meal, canChange, draw) {
   return h('article', { class: 'card meal meal-row' },
     h('button', { type: 'button', class: 'meal-name', 'aria-label': `${slot.name}: ${meal.name}. הוראות הכנה`, onClick: () => openMeal(meal.id) },
       h('h3', {}, slot.name), h('span', {}, meal.name), h('small', {}, nutrition(meal))),
-    canChange && (eaten ? h('span', { class: 'done small' }, '✓ נאכל') : button));
+    canChange && (eaten ? h('span', { class: 'done small' }, replaced ? '✓ תועד אוכל אחר' : '✓ נאכל') : button));
 }
 
 export function openMeal(id) {

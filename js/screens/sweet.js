@@ -1,5 +1,5 @@
 // "I feel like something sweet": one idea that fits what is left today
-import { dayTotals, sweetFromBank } from '../calc.js';
+import { addEntry, dayTotals, sweetFromBank } from '../calc.js';
 import { getDay, state, updateDay } from '../data.js';
 import { askAi } from '../ai.js';
 import { nutrition } from '../meal-view.js';
@@ -29,9 +29,8 @@ export async function openSweet(date, onSaved) {
   const button = h('button', { type: 'button', class: 'btn', onClick: () => busy(button, async () => {
     try {
       await updateDay(date, (day) => {
-        day.food_log.push({
-          id, slot: 'snack', source: 'text', place: 'home', estimated: true, photo_path: null, time: new Date().toISOString(), items: [item],
-          free_meal: day.food_log.some((entry) => entry.slot === 'snack' && entry.free_meal),
+        day.food_log = addEntry(day.food_log, {
+          id, slot: 'snack', source: 'sweet', place: 'home', estimated: true, photo_path: null, time: new Date().toISOString(), items: [item],
         });
       });
       dialog.close();

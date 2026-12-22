@@ -32,8 +32,22 @@ export function sumItems(items) {
   }), { calories: 0, protein: 0 });
 }
 
+// Food that was written, photographed or approved in the chat replaces the suggestion of the menu.
+// Something sweet from its own button is an addition, so it replaces nothing.
+const replacesMenu = (entry) => entry.items.length > 0 && entry.source !== 'menu' && entry.source !== 'sweet';
+export const isReplaced = (foodLog, slot) => foodLog.some((entry) => entry.slot === slot && replacesMenu(entry));
+
+// What was really eaten: the suggestion and its replacement never count together
+export const eatenEntries = (foodLog) => foodLog.filter((entry) => entry.source !== 'menu' || !isReplaced(foodLog, entry.slot));
+
+// Adds an entry, and takes the tick of the suggestion off if the entry replaces it
+export function addEntry(foodLog, entry) {
+  const free_meal = foodLog.some((item) => item.slot === entry.slot && item.free_meal);
+  return eatenEntries([...foodLog, { ...entry, free_meal }]);
+}
+
 // The free meal is kept in the log and is not counted
-export const dayTotals = (foodLog) => sumItems(foodLog.filter((entry) => !entry.free_meal).flatMap((entry) => entry.items));
+export const dayTotals = (foodLog) => sumItems(eatenEntries(foodLog).filter((entry) => !entry.free_meal).flatMap((entry) => entry.items));
 
 export function progress(eaten, target) {
   const left = Math.round(target - eaten);

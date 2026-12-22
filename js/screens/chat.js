@@ -1,5 +1,5 @@
 // The chat. The messages are saved with the day. A change enters the plan only after "אישור".
-import { DAY_NAMES, SLOTS, shortDate, sumItems, today, weekday } from '../calc.js';
+import { DAY_NAMES, SLOTS, addEntry, shortDate, sumItems, today, weekday } from '../calc.js';
 import { addMeal, getDay, photoUrl, removeFile, setMeal, setWorkout, updateDay, uploadPhoto, uploadVoice } from '../data.js';
 import { askAi, shrinkPhoto } from '../ai.js';
 import { nutrition, recipe } from '../meal-view.js';
@@ -74,7 +74,8 @@ export async function renderChat() {
     if (kind === 'log') {
       return [h('h3', {}, `רישום ל${slotName(slot)}, היום`),
         h('ul', { class: 'list' }, items.map((item) => h('li', {}, `${[item.name, item.amount].filter(Boolean).join(', ')}: ${nutrition(item)}`))),
-        h('p', {}, `סך הכול: ${nutrition(sumItems(items))} `, h('span', { class: 'tag' }, 'הערכה'))];
+        h('p', {}, `סך הכול: ${nutrition(sumItems(items))} `, h('span', { class: 'tag' }, 'הערכה')),
+        h('p', { class: 'small' }, `הרישום יבוא במקום ההצעה שבתפריט ל${slotName(slot)}.`)];
     }
     return [h('h3', {}, `${workout.title}, ${dayTitle(day)}`),
       workout.exercises.length > 0 && h('ul', { class: 'list' }, workout.exercises.map((exercise) => h('li', {}, `${exercise.name}: ${exerciseNumbers(exercise)}`))),
@@ -88,9 +89,8 @@ export async function renderChat() {
     if (change.kind === 'workout') return setWorkout(change.date, change.workout);
     return updateDay(change.date, (day) => {
       if (day.food_log.some((entry) => entry.id === id)) return;
-      day.food_log.push({
+      day.food_log = addEntry(day.food_log, {
         id, slot: change.slot, items: change.items, source: 'text', place: 'home', estimated: true, photo_path: null, time: new Date().toISOString(),
-        free_meal: day.food_log.some((entry) => entry.slot === change.slot && entry.free_meal),
       });
     });
   }

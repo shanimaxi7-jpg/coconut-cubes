@@ -1,5 +1,5 @@
 // Past days: a list, and one day in a panel with its food, photos, workout, weight and chat
-import { DAY_NAMES, SLOTS, dayTotals, shortDate, sumItems, today, weekday, workoutDone } from '../calc.js';
+import { DAY_NAMES, SLOTS, dayTotals, eatenEntries, shortDate, sumItems, today, weekday, workoutDone } from '../calc.js';
 import { getDay, photoUrl, state } from '../data.js';
 import { nutrition } from '../meal-view.js';
 import { h, icon, openSheet, redraw } from '../ui.js';
@@ -38,7 +38,7 @@ async function openDay(date) {
     redraw(body,
       h('p', { class: 'strong' }, nutrition(roundTotals(dayTotals(day.food_log)))),
       day.weight !== null && h('p', {}, `שקילה: ${day.weight} ק"ג`),
-      ...SLOTS.map((slot) => meal(slot, day.food_log.filter((entry) => entry.slot === slot.id))),
+      ...SLOTS.map((slot) => meal(slot, eatenEntries(day.food_log).filter((entry) => entry.slot === slot.id))),
       workout(day),
       day.chat.length > 0 && h('details', {}, h('summary', {}, 'השיחה בצ׳אט'),
         day.chat.map((message) => h('p', { class: 'small' }, h('strong', {}, message.role === 'user' ? 'אני: ' : 'העוזר: '), message.text || '(תמונה)'))));

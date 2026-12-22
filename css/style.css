@@ -40,6 +40,11 @@ small, .small { font-size: 13px; }
 .logo { display: block; width: min(220px, 60%); height: auto; margin: 0 auto 12px; }
 .title { display: flex; align-items: center; justify-content: center; gap: 12px; }
 .with-nav .page { padding-bottom: calc(160px + env(safe-area-inset-bottom)); }
+/* The title stays at the top. On the iPhone this also gives the clock and the battery a solid
+   background: Safari colours that area only when a fixed or sticky element touches the top. */
+html:has(.with-nav) { scroll-padding-top: calc(88px + env(safe-area-inset-top)); }
+.with-nav .page > :not(.card) { display: flex; flex-direction: column; gap: 16px; }
+.with-nav .page > :not(.card) > :first-child { position: sticky; top: 0; z-index: 1; margin: -24px -16px 0; padding: calc(12px + env(safe-area-inset-top)) 16px 10px; background: var(--sand); }
 #screen:focus { outline: none; }
 
 /* ---- Layout ---- */
@@ -165,7 +170,6 @@ p.meal-name { margin: 0; }
 
 /* ---- Chat ---- */
 .chat-link { position: fixed; z-index: 2; bottom: calc(84px + env(safe-area-inset-bottom)); left: max(16px, calc(50vw - 224px)); display: grid; place-items: center; width: 56px; height: 56px; border-radius: 50%; background: var(--teal); color: #fff; box-shadow: 0 4px 14px rgb(74 37 17 / 30%); }
-.chat { display: grid; gap: 16px; }
 .messages { display: grid; gap: 12px; }
 .bubble { max-width: 86%; padding: 10px 14px; border: 1px solid var(--line); border-radius: 18px; overflow-wrap: anywhere; }
 .bubble p { white-space: pre-line; }
@@ -181,3 +185,5 @@ p.meal-name { margin: 0; }
 .attached { display: flex; align-items: center; margin-bottom: 8px; }
 .attached img { width: 64px; height: 64px; object-fit: cover; border-radius: 12px; }
 a.btn { display: block; text-align: center; }
+.meal-title { align-items: center; min-height: 36px; padding: 0 4px; }
+.add-more { justify-content: space-between; border-top: 1px solid var(--line); }

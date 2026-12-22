@@ -1,6 +1,6 @@
 // Reading and saving. Row Level Security limits every call to the signed-in user.
 import { supabase } from './supabase.js';
-import { SLOTS, addDays, goalReachedOn, menuForDate, nextWorkoutDate, planWeeks, today, weekStart, weekday, workoutForDate } from './calc.js';
+import { SLOTS, addDays, goalReachedOn, isReplaced, menuForDate, nextWorkoutDate, planWeeks, today, weekStart, weekday, workoutForDate } from './calc.js';
 
 export const state = { userId: null, profile: null, meals: [], history: [], exercises: {}, loaded: false };
 
@@ -153,7 +153,7 @@ export async function comingMenus() {
   const now = today();
   const list = await Promise.all(Array.from({ length: 7 }, (_, index) => getDay(addDays(now, index))));
   return list.map((day) => Object.fromEntries(SLOTS
-    .filter(({ id }) => day.menu[id] && !day.food_log.some((entry) => entry.slot === id && entry.source === 'menu'))
+    .filter(({ id }) => day.menu[id] && !isReplaced(day.food_log, id) && !day.food_log.some((entry) => entry.slot === id && entry.source === 'menu'))
     .map(({ id }) => [id, day.menu[id]])));
 }
 

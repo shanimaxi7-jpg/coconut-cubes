@@ -1,5 +1,5 @@
 // The panel for logging food: writing, photo, estimate card, correction and manual entry
-import { SLOTS, sumItems } from '../calc.js';
+import { SLOTS, addEntry, sumItems } from '../calc.js';
 import { photoUrl, removeFile, updateDay, uploadPhoto } from '../data.js';
 import { askAi, shrinkPhoto } from '../ai.js';
 import { busy, field, h, iconButton, numberInput, openSheet, readNumber, saveFailed, toast } from '../ui.js';
@@ -7,7 +7,7 @@ import { busy, field, h, iconButton, numberInput, openSheet, readNumber, saveFai
 const slotName = (slot) => SLOTS.find((item) => item.id === slot).name;
 const emptyItem = () => ({ name: '', amount: '', calories: null, protein: null });
 
-export function openLog({ date, slot, entry = null, file = null, onSaved }) {
+export function openLog({ date, slot, entry = null, file = null, replaces = false, onSaved }) {
   // photoPath is a photo that is already uploaded. It is deleted if the panel closes without saving.
   const draft = {
     text: '', place: entry?.place ?? 'home', source: entry?.source ?? 'text',
@@ -148,12 +148,7 @@ export function openLog({ date, slot, entry = null, file = null, onSaved }) {
           await updateDay(date, (day) => {
             const existing = entry && day.food_log.find((item) => item.id === entry.id);
             if (existing) Object.assign(existing, fields);
-            else {
-              day.food_log.push({
-                id: newId, slot, ...fields, time: new Date().toISOString(),
-                free_meal: day.food_log.some((item) => item.slot === slot && item.free_meal),
-              });
-            }
+            else day.food_log = addEntry(day.food_log, { id: newId, slot, ...fields, time: new Date().toISOString() });
           });
           draft.saved = true;
           dialog.close();
@@ -174,6 +169,7 @@ export function openLog({ date, slot, entry = null, file = null, onSaved }) {
       list,
       h('button', { type: 'button', class: 'btn text', onClick: () => addRow(emptyItem()) }, '+ עוד מאכל'),
       total, place,
+      replaces && h('p', { class: 'small' }, 'הרישום יבוא במקום הארוחה שסימנת מהתפריט.'),
       h('div', { class: 'two' }, saveButton, h('button', { type: 'button', class: 'btn cancel', onClick: () => dialog.close() }, 'ביטול'))));
   }
 

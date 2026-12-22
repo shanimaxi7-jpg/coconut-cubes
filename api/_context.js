@@ -1,5 +1,5 @@
 // Describes the day to the model. All the numbers are calculated here and not by the model.
-import { DAY_NAMES, SLOTS, addDays, dayTotals, menuForDate, sumItems, weekday, workoutForDate } from '../js/calc.js';
+import { DAY_NAMES, SLOTS, addDays, dayTotals, eatenEntries, isReplaced, menuForDate, sumItems, weekday, workoutForDate } from '../js/calc.js';
 
 export const caloriesLeft = ({ profile, day }) => Math.round(profile.calorie_target - dayTotals(day.food_log).calories);
 
@@ -26,8 +26,8 @@ export function describeDay(data, exercises) {
     `יעד קלוריות: ${profile.calorie_target}. נאכל: ${Math.round(totals.calories)}. ${left >= 0 ? `נשארו: ${left}` : `חריגה של: ${-left}`}.`,
     `יעד חלבון: ${profile.protein_target} גרם. נאכל: ${Math.round(totals.protein)} גרם.`,
     average !== null && `ממוצע קלוריות בימים האחרונים שתועדו: ${average}.`,
-    `מה נאכל היום: ${day.food_log.filter((entry) => entry.items.length).map(describeEntry).join('; ') || 'עוד לא תועד אוכל'}.`,
-    `התפריט של היום: ${describeMenu(day.menu)}.`,
+    `מה נאכל היום: ${eatenEntries(day.food_log).filter((entry) => entry.items.length).map(describeEntry).join('; ') || 'עוד לא תועד אוכל'}.`,
+    `התפריט של היום: ${describeMenu(Object.fromEntries(Object.entries(day.menu).filter(([slot]) => !isReplaced(day.food_log, slot))))}.`,
     `התפריט של מחר, ${tomorrow}: ${describeMenu(menuForDate(profile.menu_plan, meals, tomorrow))}.`,
     `האימון של היום: ${describeWorkout(day.workout, exercises)}.`,
     `האימון של מחר: ${describeWorkout(workoutForDate(profile.workout_plan, [], tomorrow), exercises)}.`,

@@ -1,4 +1,4 @@
-import { SLOTS, dayTotals, daysBetween, progress, sumItems, today, weekday, weightProgress } from '../calc.js';
+import { SLOTS, addEntry, dayTotals, daysBetween, isReplaced, progress, sumItems, today, weekday, weightProgress } from '../calc.js';
 import { currentWeight, getDay, removeFile, state, updateDay } from '../data.js';
 import { checkbox, h, icon, iconButton, openSheet, progressBar, redraw, saveFailed } from '../ui.js';
 import { openLog } from './log.js';
@@ -77,27 +77,43 @@ function proteinCard(card, eaten) {
     progressBar(100, false, 'חלבון'));
 }
 
+// Before logging: the suggestion of the menu. After logging something else: only what was eaten.
 function mealCard(day, slot, change, draw) {
   const meal = day.menu[slot.id];
   const entries = day.food_log.filter((entry) => entry.slot === slot.id);
-  const eaten = entries.some((entry) => entry.source === 'menu');
+  const own = entries.filter((entry) => entry.source !== 'menu' && entry.items.length);
+  const ticked = entries.some((entry) => entry.source === 'menu');
+  const replaced = isReplaced(day.food_log, slot.id);
   const isFree = entries.some((entry) => entry.free_meal);
 
   const toggleMenu = () => change((next) => {
     const index = next.food_log.findIndex((entry) => entry.slot === slot.id && entry.source === 'menu');
     if (index >= 0) next.food_log.splice(index, 1);
     else {
-      next.food_log.push({
-        id: crypto.randomUUID(), slot: slot.id, source: 'menu', place: 'home', estimated: true, free_meal: isFree, photo_path: null, time: new Date().toISOString(),
+      next.food_log = addEntry(next.food_log, {
+        id: crypto.randomUUID(), slot: slot.id, source: 'menu', place: 'home', estimated: true, photo_path: null, time: new Date().toISOString(),
         items: [{ name: meal.name, amount: 'מנה', calories: meal.calories, protein: meal.protein }],
       });
     }
   });
 
+  const log = (file = null) => openLog({ date: day.date, slot: slot.id, file, replaces: ticked && !replaced, onSaved: draw });
   const picker = h('input', {
     type: 'file', accept: 'image/*', hidden: true,
-    onChange: () => { if (picker.files[0]) openLog({ date: day.date, slot: slot.id, file: picker.files[0], onSaved: draw }); picker.value = ''; },
+    onChange: () => { if (picker.files[0]) log(picker.files[0]); picker.value = ''; },
   });
+  const list = own.map((entry) => loggedEntry(day, entry, change, draw));
+  const free = weekday(day.date) === 6 && freeMeal(day, slot, isFree, change);
+
+  if (replaced) {
+    return h('article', { class: 'card meal' },
+      h('div', { class: 'spread meal-title' }, h('h3', {}, slot.name), h('span', { class: 'done' }, '✓ בוצע')),
+      list,
+      h('div', { class: 'meal-row add-more' },
+        h('button', { type: 'button', class: 'btn text', 'aria-label': `להוסיף עוד, ${slot.name}`, onClick: () => log() }, '+ להוסיף עוד'),
+        iconButton('camera', `לצלם עוד, ${slot.name}`, () => picker.click()), picker),
+      free);
+  }
 
   return h('article', { class: 'card meal' },
     h('div', { class: 'meal-row' },
@@ -105,12 +121,12 @@ function mealCard(day, slot, change, draw) {
         ? h('button', { type: 'button', class: 'meal-name', 'aria-label': `${slot.name}: ${meal.name}. הוראות הכנה`, onClick: () => openMeal(meal.id) },
           h('h3', {}, slot.name), h('span', {}, meal.name), h('small', {}, `${meal.calories} קלוריות · ${meal.protein} גרם חלבון`))
         : h('div', { class: 'meal-name' }, h('h3', {}, slot.name), h('span', {}, 'אין ארוחה בתפריט')),
-      meal && h('span', { class: 'check-area' }, checkbox(`אכלתי: ${meal.name}`, eaten, toggleMenu)),
-      iconButton('write', `לכתוב מה אכלתי, ${slot.name}`, () => openLog({ date: day.date, slot: slot.id, onSaved: draw })),
+      meal && h('span', { class: 'check-area' }, checkbox(`אכלתי: ${meal.name}`, ticked, toggleMenu)),
+      iconButton('write', `לכתוב מה אכלתי, ${slot.name}`, () => log()),
       iconButton('camera', `לצלם מה אכלתי, ${slot.name}`, () => picker.click()),
       picker),
-    entries.filter((entry) => entry.source !== 'menu' && entry.items.length).map((entry) => loggedEntry(day, entry, change, draw)),
-    weekday(day.date) === 6 && freeMeal(day, slot, isFree, change));
+    list,
+    free);
 }
 
 function loggedEntry(day, entry, change, draw) {
