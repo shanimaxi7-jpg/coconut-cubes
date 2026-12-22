@@ -33,7 +33,7 @@ export async function loadAll(userId) {
 
 // Weights, workouts and food of past days, newest first
 async function loadHistory() {
-  return supabase.from('days').select('date, weight, workout, food_log').order('date', { ascending: false }).limit(400).then(check);
+  return supabase.from('days').select('date, weight, workout, food_log, measurements').order('date', { ascending: false }).limit(400).then(check);
 }
 
 export async function saveProfile(changes) {
@@ -63,6 +63,7 @@ function emptyDay(date) {
     food_log: [],
     workout: workoutForDate(state.profile.workout_plan, state.history, date) ?? {},
     weight: null,
+    measurements: {},
     chat: [],
     updated_at: null,
   };
@@ -95,7 +96,7 @@ async function saveDay(date, change) {
     const current = await getDay(date, { fresh: attempt > 0 });
     const next = structuredClone(current);
     change(next);
-    const fields = { menu: date > today() ? {} : next.menu, food_log: next.food_log, workout: next.workout, weight: next.weight, chat: next.chat };
+    const fields = { menu: date > today() ? {} : next.menu, food_log: next.food_log, workout: next.workout, weight: next.weight, measurements: next.measurements, chat: next.chat };
     const result = current.updated_at
       ? await supabase.from('days').update(fields).eq('date', date).eq('updated_at', current.updated_at).select().maybeSingle()
       : await supabase.from('days').insert({ ...fields, date }).select().maybeSingle();
@@ -110,13 +111,17 @@ async function saveDay(date, change) {
   throw new Error('conflict');
 }
 
-function remember({ date, weight, workout, food_log }) {
-  state.history = [{ date, weight, workout, food_log }, ...state.history.filter((row) => row.date !== date)]
+function remember({ date, weight, workout, food_log, measurements }) {
+  state.history = [{ date, weight, workout, food_log, measurements }, ...state.history.filter((row) => row.date !== date)]
     .sort((a, b) => b.date.localeCompare(a.date));
 }
 
 export const weights = () => state.history.filter((row) => row.weight !== null).map(({ date, weight }) => ({ date, weight })).reverse();
 export const currentWeight = () => weights().at(-1)?.weight ?? state.profile.start_weight;
+
+// Only what was filled in changes. null deletes all the measurements of the day.
+export const saveMeasurements = (date, values) =>
+  updateDay(date, (day) => { day.measurements = values ? { ...day.measurements, ...values } : {}; });
 
 // null deletes the weigh-in
 export async function saveWeight(date, weight) {

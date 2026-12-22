@@ -1,0 +1,72 @@
+// Body measurements: the last value and the change since the first one, a chart, and a new entry
+import { MEASURES, measurePoints, round1, shortDate, today } from '../calc.js';
+import { saveMeasurements, state } from '../data.js';
+import { chart } from '../chart.js';
+import { busy, field, h, numberInput, readNumber, redraw, saveFailed, toast } from '../ui.js';
+import { measurementsText } from './history.js';
+
+let shown = MEASURES[0].id;
+
+export function measurementsCard(onChange) {
+  const card = h('section', { class: 'card stack' });
+
+  const save = async (date, values, message) => {
+    try {
+      await saveMeasurements(date, values);
+      toast(message);
+      onChange();
+    } catch (error) {
+      console.error(error);
+      saveFailed('ההיקפים');
+    }
+  };
+
+  const draw = () => {
+    const all = MEASURES.map((measure) => ({ ...measure, points: measurePoints(state.history, measure.id) })).filter(({ points }) => points.length);
+    const current = all.find(({ id }) => id === shown) ?? all[0];
+    const days = state.history.filter((row) => measurementsText(row.measurements ?? {}));
+    redraw(card,
+      h('h2', {}, 'היקפים (ס"מ)'),
+      all.length
+        ? h('ul', { class: 'rows' }, all.map(({ name, points }) => h('li', {}, h('span', {}, name), h('span', {}, h('strong', {}, String(points.at(-1).value)), ` ${changeText(points)}`))))
+        : h('p', {}, 'עוד אין מדידות. אפשר למלא רק את מה שמדדת.'),
+      all.some(({ points }) => points.length > 1) && [
+        h('div', { class: 'pills', role: 'group', 'aria-label': 'איזה היקף להציג בגרף' }, all.map(({ id, name }) =>
+          h('button', { type: 'button', class: 'pill', 'aria-label': `גרף ${name}`, 'aria-pressed': String(id === current.id), onClick: () => { shown = id; draw(); } }, id === current.id ? `✓ ${name}` : name))),
+        chart(current.points, { name: current.name, unit: 'ס"מ' }),
+      ],
+      entryForm(save),
+      days.length > 0 && h('details', {}, h('summary', {}, 'כל המדידות'),
+        h('ul', { class: 'rows' }, days.map((row) => h('li', {},
+          h('span', {}, `${shortDate(row.date)}: ${measurementsText(row.measurements)}`),
+          h('button', { type: 'button', class: 'btn text', 'aria-label': `מחיקת המדידות מ-${shortDate(row.date)}`, onClick: () => save(row.date, null, 'המדידות נמחקו') }, 'מחיקה'))))));
+  };
+
+  draw();
+  return card;
+}
+
+function changeText(points) {
+  if (points.length < 2) return '(מדידה ראשונה)';
+  const change = round1(points.at(-1).value - points[0].value);
+  if (change === 0) return '(בלי שינוי מההתחלה)';
+  return `(${change < 0 ? 'ירידה' : 'עלייה'} של ${Math.abs(change)} מההתחלה)`;
+}
+
+function entryForm(save) {
+  const date = h('input', { type: 'date', required: true, max: today() });
+  date.value = today();
+  const inputs = MEASURES.map(({ id, name }) => ({ id, name, input: numberInput(null, { min: '10', max: '250' }) }));
+  const button = h('button', { type: 'submit', class: 'btn' }, 'שמירת היקפים');
+  const submit = (event) => {
+    event.preventDefault();
+    const values = Object.fromEntries(inputs.map(({ id, input }) => [id, readNumber(input)]).filter(([, value]) => value !== null));
+    if (!Object.keys(values).length) { toast('צריך למלא לפחות היקף אחד.', true); return; }
+    busy(button, () => save(date.value, values, 'ההיקפים נשמרו ✓'));
+  };
+  return h('form', { class: 'stack', onSubmit: submit },
+    field('תאריך המדידה', date),
+    h('div', { class: 'two' }, inputs.map(({ name, input }) => field(name, input))),
+    h('small', {}, 'לא חייבים למלא הכול. כדי להשוות, כדאי למדוד באותו מקום ובאותה שעה.'),
+    button);
+}

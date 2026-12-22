@@ -1,5 +1,5 @@
 // Past days: a list, and one day in a panel with its food, photos, workout, weight and chat
-import { DAY_NAMES, SLOTS, dayTotals, didSomething, eatenEntries, shortDate, sumItems, today, weekday, workoutDone } from '../calc.js';
+import { DAY_NAMES, MEASURES, SLOTS, dayTotals, didSomething, eatenEntries, shortDate, sumItems, today, weekday, workoutDone } from '../calc.js';
 import { getDay, photoUrl, state } from '../data.js';
 import { nutrition } from '../meal-view.js';
 import { h, icon, openSheet, redraw } from '../ui.js';
@@ -7,7 +7,8 @@ import { exerciseNumbers } from './workouts.js';
 
 const PAGE = 7;
 
-const hasContent = (row) => row.food_log.length > 0 || row.weight !== null || didSomething(row.workout);
+const hasMeasurements = (row) => Object.keys(row.measurements ?? {}).length > 0;
+const hasContent = (row) => row.food_log.length > 0 || row.weight !== null || hasMeasurements(row) || didSomething(row.workout);
 const dayTitle = (date) => `יום ${DAY_NAMES[weekday(date)]}, ${shortDate(date)}`;
 
 export function historyCard() {
@@ -19,7 +20,7 @@ export function historyCard() {
     rows.length
       ? h('ul', { class: 'rows' }, rows.slice(0, shown).map((row) => {
         const { calories } = dayTotals(row.food_log);
-        const text = [row.food_log.length > 0 && `${Math.round(calories).toLocaleString('he-IL')} קלוריות`, workoutDone(row.workout) ? 'אימון ✓' : didSomething(row.workout) && 'אימון חלקי', row.weight !== null && `${row.weight} ק"ג`].filter(Boolean).join(' · ');
+        const text = [row.food_log.length > 0 && `${Math.round(calories).toLocaleString('he-IL')} קלוריות`, workoutDone(row.workout) ? 'אימון ✓' : didSomething(row.workout) && 'אימון חלקי', row.weight !== null && `${row.weight} ק"ג`, hasMeasurements(row) && 'היקפים'].filter(Boolean).join(' · ');
         return h('li', {}, h('button', { type: 'button', class: 'meal-name', 'aria-label': `${dayTitle(row.date)}. ${text}`, onClick: () => openDay(row.date) },
           h('span', { class: 'strong' }, dayTitle(row.date)), h('small', {}, text)), icon('chevron'));
       }))
@@ -29,6 +30,8 @@ export function historyCard() {
   return card;
 }
 
+export const measurementsText = (values) => MEASURES.filter(({ id }) => Number.isFinite(values[id])).map(({ id, name }) => `${name} ${values[id]} ס"מ`).join(' · ');
+
 async function openDay(date) {
   const body = h('div', { class: 'stack' }, h('p', { role: 'status' }, 'טוען...'));
   openSheet(dayTitle(date), body);
@@ -37,6 +40,7 @@ async function openDay(date) {
     redraw(body,
       h('p', { class: 'strong' }, nutrition(roundTotals(dayTotals(day.food_log)))),
       day.weight !== null && h('p', {}, `שקילה: ${day.weight} ק"ג`),
+      hasMeasurements(day) && h('p', {}, `היקפים: ${measurementsText(day.measurements)}`),
       ...SLOTS.map((slot) => meal(slot, eatenEntries(day.food_log).filter((entry) => entry.slot === slot.id))),
       workout(day),
       day.chat.length > 0 && h('details', {}, h('summary', {}, 'השיחה בצ׳אט'),

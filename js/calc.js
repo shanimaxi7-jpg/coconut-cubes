@@ -6,6 +6,13 @@ export const SLOTS = [
   { id: 'snack', name: 'ביניים' },
   { id: 'dinner', name: 'ערב' },
 ];
+// Body measurements in centimetres
+export const MEASURES = [
+  { id: 'chest', name: 'חזה' },
+  { id: 'navel', name: 'פופיק' },
+  { id: 'hips', name: 'אגן' },
+  { id: 'thigh', name: 'ירך' },
+];
 export const DAY_LETTERS = ['א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'ו׳', 'ש׳'];
 export const DAY_NAMES = ['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי', 'שבת'];
 
@@ -268,11 +275,18 @@ export function weekSummary(rows, start, now, workoutPlan, planStart = null) {
 // The first weigh-in that reached the target, or null
 export const goalReachedOn = (points, target) => points.find((point) => point.weight <= target)?.date ?? null;
 
-// ---- Weight chart ----
+// ---- Measurements ----
 
-// Places the points in a width x height box. Dates run from left to right, as in the design.
+// All the values of one measurement, oldest first. history is newest first.
+export const measurePoints = (history, id) => history
+  .filter((row) => Number.isFinite(row.measurements?.[id]))
+  .map((row) => ({ date: row.date, value: row.measurements[id] })).reverse();
+
+// ---- Chart of the weight or of a measurement ----
+
+// points: { date, value }. Without a target, target is null. Places the points in a width x height box. Dates run from left to right, as in the design.
 export function chartGeometry(points, target, { width, height, left, right, top, bottom }) {
-  const values = [...points.map((point) => point.weight), target];
+  const values = [...points.map((point) => point.value), ...(target === null ? [] : [target])];
   let low = Math.floor(Math.min(...values) - 0.5);
   let high = Math.ceil(Math.max(...values) + 0.5);
   const step = Math.max(1, Math.ceil((high - low) / 5));
@@ -283,5 +297,5 @@ export function chartGeometry(points, target, { width, height, left, right, top,
   const y = (value) => top + ((high - value) / (high - low)) * (height - top - bottom);
   const ticks = [];
   for (let value = low; value <= high; value += step) ticks.push({ value, y: y(value) });
-  return { points: points.map((point) => ({ ...point, x: x(point.date), y: y(point.weight) })), targetY: y(target), ticks };
+  return { points: points.map((point) => ({ ...point, x: x(point.date), y: y(point.value) })), targetY: target === null ? null : y(target), ticks };
 }
