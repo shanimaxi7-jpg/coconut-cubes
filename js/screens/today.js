@@ -1,0 +1,159 @@
+import { SLOTS, dayTotals, daysBetween, progress, sumItems, today, weekday, weightProgress } from '../calc.js';
+import { currentWeight, getDay, removePhoto, state, updateDay } from '../data.js';
+import { checkbox, h, iconButton, openSheet, progressBar, redraw, saveFailed } from '../ui.js';
+import { openLog } from './log.js';
+import { openMeal } from './menu.js';
+import { workoutBody } from './workouts.js';
+
+export async function renderToday() {
+  const date = today();
+  await getDay(date);
+  const screen = h('div', { class: 'stack' });
+
+  const draw = async () => {
+    const day = await getDay(date);
+    redraw(screen,
+      h('h1', { class: 'center' }, 'היום שלי'),
+      goalRow(date),
+      targets(day),
+      h('section', { class: 'stack small-gap', 'aria-label': 'ארוחות היום' }, SLOTS.map((slot) => mealCard(day, slot, change, draw))),
+      h('section', { class: 'card stack' }, workoutBody(day, change)));
+  };
+
+  // Every change is saved first and then drawn, so the screen always shows what is saved
+  const change = async (mutate) => {
+    try {
+      await updateDay(date, mutate);
+      return true;
+    } catch (error) {
+      console.error(error);
+      saveFailed();
+      return false;
+    } finally {
+      await draw();
+    }
+  };
+
+  await draw();
+  return screen;
+}
+
+function goalRow(date) {
+  const { profile } = state;
+  const left = daysBetween(date, profile.target_date);
+  const { total, lost, percent } = weightProgress(profile, currentWeight());
+  const days = left > 1 ? `נשארו ${left} ימים` : left === 1 ? 'נשאר יום אחד' : left === 0 ? 'היום תאריך היעד' : 'תאריך היעד עבר';
+  const weight = lost >= 0 ? `ירדתי ${lost} מתוך ${total} ק"ג` : `${-lost} ק"ג מעל המשקל ההתחלתי`;
+  return h('section', { class: 'card goal', 'aria-label': 'היעד שלי' },
+    h('div', { class: 'spread' }, h('strong', {}, days), h('span', {}, weight)),
+    progressBar(percent, false, 'ההתקדמות ליעד המשקל'));
+}
+
+function targets(day) {
+  const totals = dayTotals(day.food_log);
+  const card = (name, eaten, target, unit) => {
+    const state = progress(eaten, target);
+    return h('section', { class: 'card target' },
+      h('h2', { class: 'h3' }, name),
+      h('p', { class: 'number' }, `${Math.round(eaten).toLocaleString('he-IL')} / ${target.toLocaleString('he-IL')}${unit}`),
+      h('p', { class: state.over ? 'small over-text' : 'small' }, state.over ? `חריגה של ${-state.left}` : `נשארו ${state.left}`),
+      progressBar(state.percent, state.over, name));
+  };
+  return h('div', { class: 'two', 'aria-live': 'polite' },
+    card('קלוריות', totals.calories, state.profile.calorie_target, ''),
+    proteinCard(card, totals.protein));
+}
+
+// Eating more protein than the target is fine, so it is not shown as going over
+function proteinCard(card, eaten) {
+  const target = state.profile.protein_target;
+  if (eaten <= target) return card('חלבון', eaten, target, ' ג׳');
+  return h('section', { class: 'card target' },
+    h('h2', { class: 'h3' }, 'חלבון'),
+    h('p', { class: 'number' }, `${Math.round(eaten)} / ${target} ג׳`),
+    h('p', { class: 'small' }, '✓ הגעת ליעד'),
+    progressBar(100, false, 'חלבון'));
+}
+
+function mealCard(day, slot, change, draw) {
+  const meal = day.menu[slot.id];
+  const entries = day.food_log.filter((entry) => entry.slot === slot.id);
+  const eaten = entries.some((entry) => entry.source === 'menu');
+  const isFree = entries.some((entry) => entry.free_meal);
+
+  const toggleMenu = () => change((next) => {
+    const index = next.food_log.findIndex((entry) => entry.slot === slot.id && entry.source === 'menu');
+    if (index >= 0) next.food_log.splice(index, 1);
+    else {
+      next.food_log.push({
+        id: crypto.randomUUID(), slot: slot.id, source: 'menu', place: 'home', estimated: true, free_meal: isFree, photo_path: null, time: new Date().toISOString(),
+        items: [{ name: meal.name, amount: 'מנה', calories: meal.calories, protein: meal.protein }],
+      });
+    }
+  });
+
+  const picker = h('input', {
+    type: 'file', accept: 'image/*', hidden: true,
+    onChange: () => { if (picker.files[0]) openLog({ date: day.date, slot: slot.id, file: picker.files[0], onSaved: draw }); picker.value = ''; },
+  });
+
+  return h('article', { class: 'card meal' },
+    h('div', { class: 'meal-row' },
+      meal
+        ? h('button', { type: 'button', class: 'meal-name', 'aria-label': `${slot.name}: ${meal.name}. הוראות הכנה`, onClick: () => openMeal(meal.id) },
+          h('h3', {}, slot.name), h('span', {}, meal.name), h('small', {}, `${meal.calories} קלוריות · ${meal.protein} גרם חלבון`))
+        : h('div', { class: 'meal-name' }, h('h3', {}, slot.name), h('span', {}, 'אין ארוחה בתפריט')),
+      meal && h('span', { class: 'check-area' }, checkbox(`אכלתי: ${meal.name}`, eaten, toggleMenu)),
+      iconButton('write', `לכתוב מה אכלתי, ${slot.name}`, () => openLog({ date: day.date, slot: slot.id, onSaved: draw })),
+      iconButton('camera', `לצלם מה אכלתי, ${slot.name}`, () => picker.click()),
+      picker),
+    entries.filter((entry) => entry.source !== 'menu' && entry.items.length).map((entry) => loggedEntry(day, entry, change, draw)),
+    weekday(day.date) === 6 && freeMeal(day, slot, isFree, change));
+}
+
+function loggedEntry(day, entry, change, draw) {
+  const sum = sumItems(entry.items);
+  const names = entry.items.map((item) => item.name).join(', ');
+  const remove = async () => {
+    const saved = await change((next) => { next.food_log = next.food_log.filter((item) => item.id !== entry.id); });
+    if (saved && entry.photo_path) removePhoto(entry.photo_path);
+  };
+  return h('div', { class: 'logged' },
+    h('button', { type: 'button', class: 'meal-name', 'aria-label': `תיקון: ${names}`, onClick: () => openLog({ date: day.date, slot: entry.slot, entry, onSaved: draw }) },
+      h('span', {}, names),
+      h('small', {}, `${sum.calories} קלוריות · ${sum.protein} גרם חלבון · ${entry.place === 'out' ? 'בחוץ' : 'בבית'} `, entry.estimated && h('span', { class: 'tag' }, 'הערכה'))),
+    iconButton('trash', `מחיקה: ${names}`, () => {
+      const dialog = openSheet('למחוק את הרישום?', h('div', { class: 'stack' }, h('p', {}, names),
+        h('div', { class: 'two' },
+          h('button', { type: 'button', class: 'btn', onClick: () => { dialog.close(); remove(); } }, 'מחיקה'),
+          h('button', { type: 'button', class: 'btn cancel', onClick: () => dialog.close() }, 'ביטול'))));
+    }));
+}
+
+// One free meal on Saturday. It stays in the log and is not counted.
+function freeMeal(day, slot, isFree, change) {
+  const other = SLOTS.find((item) => item.id !== slot.id && day.food_log.some((entry) => entry.slot === item.id && entry.free_meal));
+  const clear = (next) => {
+    next.food_log = next.food_log.filter((entry) => !entry.free_meal || entry.items.length);
+    for (const entry of next.food_log) entry.free_meal = false;
+  };
+  const mark = (next) => {
+    clear(next);
+    const mine = next.food_log.filter((entry) => entry.slot === slot.id);
+    for (const entry of mine) entry.free_meal = true;
+    if (!mine.length) {
+      next.food_log.push({ id: crypto.randomUUID(), slot: slot.id, items: [], source: 'manual', place: 'home', estimated: false, free_meal: true, photo_path: null, time: new Date().toISOString() });
+    }
+  };
+  const box = checkbox(`ארוחה חופשית, ${slot.name}`, isFree, () => {
+    if (isFree) { change(clear); return; }
+    if (!other) { change(mark); return; }
+    box.checked = false;
+    const dialog = openSheet('יש ארוחה חופשית אחת בשבת', h('div', { class: 'stack' },
+      h('p', {}, `כבר סימנת את ${other.name}. להעביר את הסימון ל${slot.name}?`),
+      h('div', { class: 'two' },
+        h('button', { type: 'button', class: 'btn', onClick: () => { dialog.close(); change(mark); } }, 'להעביר'),
+        h('button', { type: 'button', class: 'btn cancel', onClick: () => dialog.close() }, 'ביטול'))));
+  });
+  return h('label', { class: 'free' }, box, h('span', {}, 'ארוחה חופשית'), isFree && h('span', { class: 'tag' }, 'לא נספר'));
+}

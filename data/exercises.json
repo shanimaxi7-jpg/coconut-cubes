@@ -1,0 +1,15 @@
+{
+  "goblet-squat": { "name": "סקוואט גביע" },
+  "chest-press": { "name": "לחיצת חזה" },
+  "row": { "name": "חתירה" },
+  "lunge": { "name": "לאנץ׳ בלי משקל", "bodyweight": true },
+  "cable-crunch": { "name": "כפיפות בטן בכבל" },
+  "romanian-deadlift": { "name": "דדליפט רומני" },
+  "pull-up": { "name": "מתח", "bodyweight": true },
+  "hip-thrust": { "name": "היפ ת׳ראסט" },
+  "shoulder-press": { "name": "לחיצת כתפיים" },
+  "knee-raise": { "name": "הרמות ברכיים", "bodyweight": true },
+  "leg-press": { "name": "לחיצת רגליים" },
+  "lat-pulldown": { "name": "פולי עליון" },
+  "hip-abduction": { "name": "הרחקת ירכיים" }
+}

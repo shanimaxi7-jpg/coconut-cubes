@@ -1,18 +1,94 @@
-import { SUPABASE_URL, SUPABASE_KEY } from './supabase.js';
-import { pingAi } from './ai.js';
+// Login, and moving between the screens
+import { supabase } from './supabase.js';
+import { ensureWeeks, forget, loadAll, state } from './data.js';
+import { today } from './calc.js';
+import { h, icon } from './ui.js';
+import { renderLogin, renderFirstWeight } from './screens/login.js';
+import { renderToday } from './screens/today.js';
+import { renderMenu } from './screens/menu.js';
+import { renderWorkouts } from './screens/workouts.js';
+import { renderProgress } from './screens/progress.js';
+import { renderSettings } from './screens/settings.js';
 
-function show(id, ok) {
-  const el = document.getElementById(id);
-  el.textContent = ok ? '✓ עובד' : '✗ לא עובד';
-  el.className = ok ? 'ok' : 'bad';
+const SCREENS = [
+  { id: 'today', name: 'היום שלי', icon: 'home', render: renderToday },
+  { id: 'menu', name: 'תפריט', icon: 'menu', render: renderMenu },
+  { id: 'workouts', name: 'אימונים', icon: 'dumbbell', render: renderWorkouts },
+  { id: 'progress', name: 'ההתקדמות שלי', icon: 'chart', render: renderProgress },
+  { id: 'settings', name: 'הגדרות', icon: 'settings', render: renderSettings },
+];
+
+const root = document.getElementById('screen');
+const nav = document.getElementById('nav');
+let shownDate = null;
+let turn = 0;
+
+function show(content) {
+  root.replaceChildren(...[content].flat());
 }
 
-// Without a login the database must answer "permission denied" (42501), never rows
-async function databaseIsUpAndLocked() {
-  const response = await fetch(`${SUPABASE_URL}/rest/v1/profile?select=user_id`, { headers: { apikey: SUPABASE_KEY } });
-  return (await response.json()).code === '42501';
+function showNav(activeId) {
+  nav.hidden = !activeId;
+  document.body.classList.toggle('with-nav', Boolean(activeId));
+  nav.replaceChildren(...SCREENS.map((screen) =>
+    h('a', { href: `#${screen.id}`, 'aria-current': screen.id === activeId ? 'page' : null }, icon(screen.icon), h('span', {}, screen.name))));
 }
 
-show('site', true);
-databaseIsUpAndLocked().then((ok) => show('db', ok), () => show('db', false));
-pingAi().then((ok) => show('ai', ok), () => show('ai', false));
+async function showScreen({ moveFocus = false } = {}) {
+  const mine = turn += 1;
+  if (!state.loaded) return;
+  if (!state.profile?.start_weight) {
+    showNav(null);
+    show(renderFirstWeight(() => { location.hash = 'today'; showScreen(); }));
+    return;
+  }
+  const screen = SCREENS.find((item) => `#${item.id}` === location.hash) ?? SCREENS[0];
+  showNav(screen.id);
+  try {
+    await ensureWeeks();
+    const content = await screen.render();
+    if (mine !== turn) return;
+    shownDate = today();
+    show(content);
+    if (moveFocus) { scrollTo(0, 0); root.focus({ preventScroll: true }); }
+  } catch (error) {
+    console.error(error);
+    if (mine === turn) show(loadError(showScreen));
+  }
+}
+
+const loadError = (retry) => h('div', { class: 'card stack center' },
+  h('p', {}, 'לא הצלחתי לטעון את הנתונים. בדקי את החיבור לאינטרנט.'),
+  h('button', { type: 'button', class: 'btn', onClick: () => retry() }, 'ניסיון נוסף'));
+
+async function start(session) {
+  try {
+    await loadAll(session.user.id);
+    await showScreen();
+  } catch (error) {
+    console.error(error);
+    show(loadError(() => start(session)));
+  }
+}
+
+supabase.auth.onAuthStateChange((event, session) => {
+  // Supabase asks not to wait for its own calls inside this callback
+  setTimeout(() => {
+    if (!session) {
+      forget();
+      turn += 1;
+      showNav(null);
+      show(renderLogin());
+    } else if (state.userId !== session.user.id) {
+      state.userId = session.user.id;
+      start(session);
+    }
+  }, 0);
+});
+
+addEventListener('hashchange', () => showScreen({ moveFocus: true }));
+
+// The phone keeps the page open overnight, so a new day needs a new screen
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && shownDate && shownDate !== today() && !document.querySelector('dialog')) showScreen();
+});
