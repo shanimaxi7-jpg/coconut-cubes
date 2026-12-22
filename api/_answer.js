@@ -78,24 +78,24 @@ export const readTranscript = (result) => ({ text: typeof result.text === 'strin
 
 export function readChat(result, now, exercises) {
   const answer = { text: string(result.text, 1500, 'chat text') };
-  if (result.proposed_change) {
-    answer.proposed_change = readChange(result.proposed_change, now, exercises);
+  const change = readChange(result, now, exercises);
+  if (change) {
+    answer.proposed_change = change;
     answer.dairy = answer.proposed_change.kind === 'meal' && mealHasDairy(answer.proposed_change.meal);
   }
   return answer;
 }
 
-function readChange(change, now, exercises) {
-  const slot = () => (SLOT_IDS.includes(change.slot) ? change.slot : (() => { throw bad('slot'); })());
-  if (change.kind === 'log') return { kind: 'log', date: now, slot: slot(), items: array(change.items, 1, 20, 'items').map(readFood) };
+function readChange({ meal_change: mealChange, workout_change: workout, food_log: log }, now, exercises) {
+  const readSlot = (slot) => { if (!SLOT_IDS.includes(slot)) throw bad('slot'); return slot; };
+  const readDate = (date) => { if (!/^\d{4}-\d\d-\d\d$/.test(date) || date < now || date > addDays(now, 6)) throw bad('date'); return date; };
 
-  const date = change.date || now;
-  if (!/^\d{4}-\d\d-\d\d$/.test(date) || date < now || date > addDays(now, 6)) throw bad('date');
-  if (change.kind === 'meal') return { kind: 'meal', date, slot: slot(), meal: readMeal(change.meal) };
-  if (change.kind !== 'workout') throw bad('kind');
+  if (log?.items?.length) return { kind: 'log', date: now, slot: readSlot(log.slot), items: array(log.items, 1, 20, 'items').map(readFood) };
+  if (mealChange?.meal) return { kind: 'meal', date: readDate(mealChange.date), slot: readSlot(mealChange.slot), meal: readMeal(mealChange.meal) };
+  if (!workout?.type) return null;
 
-  const { workout } = change;
-  if (!['strength', 'walk', 'yoga', 'rest'].includes(workout?.type)) throw bad('workout type');
+  const date = readDate(workout.date);
+  if (!['strength', 'walk', 'yoga', 'rest'].includes(workout.type)) throw bad('workout type');
   const list = workout.type === 'strength' ? array(workout.exercises, 1, 15, 'exercises') : [];
   return {
     kind: 'workout', date,

@@ -22,7 +22,7 @@ export function describeDay(data, exercises) {
   const average = logged.length ? Math.round(logged.reduce((sum, row) => sum + dayTotals(row.food_log).calories, 0) / logged.length) : null;
 
   return [
-    `היום: ${now}, יום ${DAY_NAMES[weekday(now)]}.`,
+    `היום: ${now}, יום ${DAY_NAMES[weekday(now)]}, השעה ${new Date().toLocaleTimeString('he-IL', { timeZone: 'Asia/Jerusalem', hour: '2-digit', minute: '2-digit' })}.`,
     `יעד קלוריות: ${profile.calorie_target}. נאכל: ${Math.round(totals.calories)}. ${left >= 0 ? `נשארו: ${left}` : `חריגה של: ${-left}`}.`,
     `יעד חלבון: ${profile.protein_target} גרם. נאכל: ${Math.round(totals.protein)} גרם.`,
     average !== null && `ממוצע קלוריות בימים האחרונים שתועדו: ${average}.`,

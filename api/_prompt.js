@@ -1,7 +1,7 @@
 // The instructions for the model, and the structure of its answers.
 // A file that starts with "_" has no public address.
 
-const BASE = `את/ה העוזר/ת האישי/ת של המשתמשת לתזונה ולאימונים. ענה/י בעברית, בקצרה, בחום ובלי שיפוטיות. פנה/י אליה בלשון נקבה.
+const BASE = `את/ה העוזר/ת האישי/ת של המשתמשת לתזונה ולאימונים. ענה/י בעברית פשוטה, בקצרה, בנימה נעימה ובלי שיפוטיות. פנה/י אליה בלשון נקבה, בלי כינויי חיבה כמו "יקרה" ובלי מחמאות.
 
 כללים קבועים:
 1. אל תמציא/י דיוק. כל מספר מתמונה או מתיאור הוא הערכה, למה שנאכל בפועל ולא ל-100 גרם.
@@ -36,11 +36,11 @@ export const PROMPTS = {
 
 המשימה: לענות להודעה האחרונה שלה. מצורפים היעד, מה נאכל היום, כמה נשאר, התפריט והאימון. הסתמך/י רק עליהם ועל מה שהיא כתבה או צילמה, ואת המספרים העתק/י בלי לחשב מחדש.
 - תשובה של עד 4 משפטים, בלי עיצוב ובלי כוכביות.
-- כשהיא מבקשת לשנות תפריט או אימון, או מספרת שאכלה משהו ורוצה לתעד, מלא/י proposed_change. ב-text כתוב/י מה ההצעה, ושהיא תיכנס רק אחרי שתאשר. אל תכתוב/י שהשינוי כבר בוצע.
-- כשאין בקשה לשינוי או לתיעוד, אל תמלא/י proposed_change.
-- kind="meal": החלפת ארוחה בתפריט. מלא/י date, slot ו-meal. ${MEAL_RULES}
-- kind="workout": שינוי האימון של יום. מלא/י date ו-workout, עם כל התרגילים שיהיו באימון אחרי השינוי. לתרגיל מהרשימה המצורפת השתמש/י ב-exercise_id שלו.
-- kind="log": תיעוד של אוכל שנאכל היום. מלא/י slot ו-items. אם חסרה כמות חשובה, שאל/י שאלה אחת במקום להציע.
+- כשהיא מבקשת לשנות תפריט או אימון, או מספרת מה אכלה, מלא/י שדה אחד מבין שלושת השדות שלמטה. ב-text כתוב/י בקצרה מה ההצעה, ושהיא תיכנס רק אחרי שתאשר. אל תכתוב/י שהשינוי כבר בוצע.
+- כשאין בקשה לשינוי או לתיעוד, השאר/י את שלושת השדות ריקים, ואל תזכיר/י שינוי או אישור.
+- meal_change: החלפת ארוחה בתפריט, בקלוריות דומות לארוחה שהיא מחליפה. ${MEAL_RULES}
+- workout_change: שינוי האימון של יום. השדה exercises מחליף את כל הרשימה, ולכן כתוב/י בו את כל התרגילים שיהיו באימון, גם אלה שלא השתנו. לתרגיל מהרשימה המצורפת השתמש/י ב-exercise_id שלו. כשהיא מבקשת להקל, השאר/י את רוב התרגילים והורד/י סט או חזרות, או הצע/י הליכה קצרה או יוגה.
+- food_log: תיעוד של אוכל שנאכל היום. slot לפי מה שכתבה, ואם לא כתבה, לפי השעה: בוקר, צהריים, ערב, ובין הארוחות snack. אם חסרה כמות חשובה, שאל/י שאלה אחת במקום להציע.
 - כשהממוצע השבועי גבוה מהיעד והיא שואלת על כך, עזור/י לזהות סיבה אחת והצע/י שינוי אחד לשבוע הבא.
 - בכאב, בפציעה או בעניין רפואי, אל תאבחן/י. הצע/י לעצור ולפנות לאיש מקצוע.`,
   transcribe: `תמלל/י את ההקלטה בעברית, מילה במילה, עם פיסוק. אל תענה/י על מה שנאמר ואל תוסיף/י דבר. אם לא נשמע דיבור ברור, החזר/י text ריק.`,
@@ -63,6 +63,7 @@ const meal = object({
   ingredients: list(object({ item: text, amount: number, unit: choice('גרם', 'מ"ל', 'יחידה', 'כף', 'כפית', 'פרוסה') })),
   steps: list(text),
 });
+const slot = choice('breakfast', 'lunch', 'snack', 'dinner');
 const estimate = object({ status: choice('ok', 'question'), question: text, items: list(food) }, ['status']);
 
 export const SCHEMAS = {
@@ -72,20 +73,16 @@ export const SCHEMAS = {
   sweet: food,
   chat: object({
     text,
-    proposed_change: object({
-      kind: choice('meal', 'workout', 'log'),
+    meal_change: object({ date: text, slot, meal }),
+    workout_change: object({
       date: text,
-      slot: choice('breakfast', 'lunch', 'snack', 'dinner'),
-      meal,
-      items: list(food),
-      workout: object({
-        type: choice('strength', 'walk', 'yoga', 'rest'),
-        title: text,
-        exercises: list(object({ exercise_id: text, name: text, sets: whole, reps: whole, weight: number }, ['name', 'sets', 'reps'])),
-        minutes: whole,
-        incline: number,
-      }, ['type', 'title']),
-    }, ['kind']),
+      type: choice('strength', 'walk', 'yoga', 'rest'),
+      title: text,
+      exercises: list(object({ exercise_id: text, name: text, sets: whole, reps: whole, weight: number }, ['name', 'sets', 'reps'])),
+      minutes: whole,
+      incline: number,
+    }, ['date', 'type', 'title', 'exercises']),
+    food_log: object({ slot, items: list(food) }),
   }, ['text']),
   transcribe: object({ text }),
 };
