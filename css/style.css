@@ -167,6 +167,8 @@ a.row-link, .eat-first { color: inherit; text-decoration: none; }
 
 /* ---- Workouts and progress ---- */
 .exercise-image { width: 64px; height: 64px; object-fit: contain; border-radius: 12px; flex: none; }
+.exercise-picture { margin: 0; text-align: center; }
+.exercise-picture img { display: block; width: 100%; max-width: 240px; height: auto; margin: 0 auto; }
 p.meal-name { margin: 0; }
 .trophy { display: flex; align-items: center; gap: 16px; }
 .trophy .icon { width: 48px; height: 48px; color: #8A7565; }
