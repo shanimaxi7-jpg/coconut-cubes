@@ -73,13 +73,14 @@ function photo(path, name) {
 }
 
 function workout({ workout: done }) {
-  if (!done.type || done.type === 'rest') return null;
+  if (!done.type || (done.type === 'rest' && !done.makeup_minutes)) return null;
   const { walk } = done;
   const lines = [
     ...(done.exercises ?? []).filter((exercise) => exercise.done).map((exercise) => `${state.exercises[exercise.exercise_id]?.name ?? exercise.name}: ${exerciseNumbers(exercise)}`),
     done.extra_done && done.extra,
     walk?.done && ['הליכה', walk.minutes && `${walk.minutes} דקות`, walk.speed && `${walk.speed} קמ"ש`, walk.incline && `שיפוע ${walk.incline}`, walk.calories && `${walk.calories} קלוריות`].filter(Boolean).join(' · '),
     done.yoga?.done && ['יוגה', done.yoga.minutes && `${done.yoga.minutes} דקות`].filter(Boolean).join(' · '),
+    done.makeup_minutes && `השלמת הליכה · ${done.makeup_minutes} דקות`,
   ].filter(Boolean);
   return h('section', {}, h('h3', {}, done.title),
     lines.length ? h('ul', { class: 'list' }, lines.map((line) => h('li', {}, `✓ ${line}`))) : h('p', {}, 'לא סומן אימון.'));

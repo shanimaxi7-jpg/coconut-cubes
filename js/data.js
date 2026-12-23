@@ -261,8 +261,9 @@ export function setWorkout(date, change) {
         const existing = before.exercises?.find((item) => item.exercise_id === exercise.exercise_id);
         return { ...exercise, done: existing?.done ?? false, moved_from: existing?.moved_from ?? null };
       }),
-      walk: change.type === 'walk' ? { minutes: change.minutes, speed: null, incline: change.incline, calories: null, done: false } : null,
+      walk: change.type === 'walk' ? { planned: change.minutes, minutes: change.minutes, speed: null, incline: change.incline, calories: null, done: false } : null,
       yoga: change.type === 'yoga' ? { done: false } : null,
+      ...(before.makeup_minutes && { makeup_minutes: before.makeup_minutes }),
     };
   });
 }

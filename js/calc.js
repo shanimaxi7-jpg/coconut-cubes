@@ -228,10 +228,30 @@ export function workoutForDate(workoutPlan, history, date) {
         ...(exercise.note && { note: exercise.note }),
       };
     }),
-    walk: plan.walk ? { minutes: plan.walk.minutes ?? null, speed: null, incline: plan.walk.incline ?? null, calories: null, done: false } : null,
+    walk: plan.walk ? { planned: plan.walk.minutes ?? null, minutes: plan.walk.minutes ?? null, speed: null, incline: plan.walk.incline ?? null, calories: null, done: false } : null,
     yoga: plan.yoga ? { done: false } : null,
   };
 }
+
+// The walking minutes that are left to make up this week, from Sunday. Longer walks, and minutes that
+// were made up on any day, reduce it. A walk that is still ahead is not missing.
+export function walkMinutesLeft(history, workoutPlan, now, planStart = null) {
+  let left = 0;
+  for (const date of planDays(weekStart(now), planStart).filter((day) => day <= now)) {
+    const saved = history.find((row) => row.date === date)?.workout;
+    const workout = saved?.type ? saved : workoutForDate(workoutPlan, history, date);
+    const walk = workout?.walk;
+    left -= workout?.makeup_minutes ?? 0;
+    if (walk?.done) left += plannedMinutes(workout, workoutPlan) - (walk.minutes ?? 0);
+    else if (walk && date < now && !workout.yoga?.done) left += plannedMinutes(workout, workoutPlan);
+  }
+  return Math.max(0, Math.round(left));
+}
+
+// Walks from before "planned" was kept: until a walk is saved its minutes are the plan, and after that
+// the plan is found by the title of the workout
+export const plannedMinutes = ({ title, walk }, workoutPlan) =>
+  walk.planned ?? (walk.done ? Object.values(workoutPlan.days ?? {}).find((day) => day.title === title)?.walk?.minutes : walk.minutes) ?? 0;
 
 // ---- Physiotherapy: day.physio is { exercise id: { sets, reps, done } } ----
 
@@ -245,7 +265,7 @@ export const weekPhysio = (rows, start, physio) =>
   rows.filter((row) => row.date >= start && row.date <= addDays(start, 6) && physioDone(row, physio)).length;
 
 // Anything that was already done on a day, also only part of it
-export const didSomething = (workout) => Boolean(workout?.exercises?.some((exercise) => exercise.done) || workout?.walk?.done || workout?.yoga?.done || workout?.extra_done);
+export const didSomething = (workout) => Boolean(workout?.exercises?.some((exercise) => exercise.done) || workout?.walk?.done || workout?.yoga?.done || workout?.extra_done || workout?.makeup_minutes);
 
 // Optional exercises, and exercises that were moved to another day, do not count
 export function workoutDone(workout) {

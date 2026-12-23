@@ -1,4 +1,4 @@
-import { DAY_LETTERS, DAY_NAMES, addDays, didSomething, lastPerformance, planDays, shortDate, today, weekStart, weekday } from '../calc.js';
+import { DAY_LETTERS, DAY_NAMES, addDays, didSomething, lastPerformance, planDays, plannedMinutes, shortDate, today, weekStart, weekday, walkMinutesLeft } from '../calc.js';
 import { getDay, moveExercises, state, swapWorkouts, updateDay } from '../data.js';
 import { busy, checkbox, field, h, icon, numberInput, openSheet, readNumber, redraw, saveFailed, toast, weekPicker } from '../ui.js';
 import { physioCard } from './physio.js';
@@ -32,6 +32,7 @@ export async function renderWorkouts() {
       weekPicker(planDays(start, state.profile.start_date), date, DAY_LETTERS, DAY_NAMES, (next) => { selected = next; draw(); }),
       h('h2', {}, `יום ${DAY_NAMES[weekday(date)]}, ${shortDate(date)}`),
       h('section', { class: 'card stack' }, workoutBody(day, change, { full: true, locked: date > now })),
+      date <= now && makeupCard(day, change),
       date <= now && moveButton(day, draw),
       date >= now && !didSomething(day.workout) && swapButton(day, draw),
       physioCard(day, change));
@@ -142,7 +143,7 @@ function walkForm(workout, change) {
     event.preventDefault();
     const values = Object.fromEntries(Object.entries(inputs).map(([name, input]) => [name, readNumber(input)]));
     busy(button, async () => {
-      if (await change((next) => { next.workout.walk = { ...values, done: true }; })) toast('ההליכה נשמרה ✓');
+      if (await change((next) => { next.workout.walk = { ...values, planned: plannedMinutes(next.workout, state.profile.workout_plan) || null, done: true }; })) toast('ההליכה נשמרה ✓');
     });
   };
   return h('form', { class: 'stack', onSubmit: save },
@@ -151,6 +152,31 @@ function walkForm(workout, change) {
     walk.done && h('p', { class: 'done' }, '✓ ההליכה נרשמה'),
     button,
     walk.done && h('button', { type: 'button', class: 'btn text', onClick: () => change((next) => { next.workout.walk.done = false; }) }, 'ביטול הסימון'));
+}
+
+// ---- Walking minutes to make up ----
+
+const minutesText = (count) => (count === 1 ? 'דקה אחת' : `${count} דקות`);
+
+// Also used in "My day". Minutes can be made up on any day, also on a day without a walk.
+export function makeupCard(day, change) {
+  const left = walkMinutesLeft(state.history, state.profile.workout_plan, today(), state.profile.start_date);
+  const made = day.workout.makeup_minutes ?? null;
+  if (!left && !made) return null;
+  const input = numberInput(made, { min: '0', max: '600', step: '1', inputmode: 'numeric', required: !made });
+  const button = h('button', { type: 'submit', class: 'btn' }, made ? 'עדכון' : 'רישום');
+  const save = (event) => {
+    event.preventDefault();
+    busy(button, async () => {
+      const minutes = readNumber(input);
+      if (await change((next) => { next.workout.makeup_minutes = minutes || null; })) toast('הדקות נשמרו ✓');
+    });
+  };
+  return h('section', { class: 'card stack small-gap' },
+    h('h2', { class: 'h3' }, 'השלמת הליכה'),
+    h('p', {}, left ? `נשארו ${minutesText(left)} להשלים השבוע.` : 'הכול הושלם השבוע ✓'),
+    h('form', { class: 'add-line', onSubmit: save }, field('השלמתי, מעבר להליכה של היום (דקות)', input), button),
+    left > 0 && h('small', {}, 'אפשר גם להאריך הליכה אחרת. ביום ראשון מתחילים מחדש.'));
 }
 
 // ---- Moving what is left to the next workout day ----
