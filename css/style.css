@@ -313,6 +313,13 @@ a.btn { display: block; text-align: center; text-decoration: none; }
 .fridge .shelf-2 { top: 23.2%; height: 8.0%; }
 .fridge .shelf-3 { top: 32.6%; height: 8.1%; }
 .fridge .shelf-4 { top: 42.8%; height: 10.5%; }
+.fridge .small { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 3px; }
+/* The door: two in each of its bins, with the names on the front of the bin */
+.fridge .door { left: 66.8%; right: 10.8%; gap: 2px; }
+.fridge .door-1 { top: 10.6%; height: 10.7%; }
+.fridge .door-2 { top: 22.3%; height: 9.4%; }
+.fridge .door-3 { top: 33%; height: 10.7%; }
+.fridge .door-4 { top: 45.2%; height: 11.6%; }
 .fridge .drawer-1, .fridge .drawer-2 { left: 21%; right: 37%; }
 .fridge .drawer-1 { top: 62.7%; height: 9.4%; }
 .fridge .drawer-2 { top: 75%; height: 10%; }
@@ -339,9 +346,12 @@ a.btn { display: block; text-align: center; text-decoration: none; }
 .soon .food-label { background: var(--sun); }
 .over .food-label { background: var(--red); color: #fff; }
 .product span { overflow: hidden; padding: 0 3px; font-size: 12px; line-height: 15px; text-overflow: ellipsis; white-space: nowrap; }
+.fridge .product span { padding: 0 2px; font-size: 11px; line-height: 12px; }
+.fridge .door .product span { white-space: normal; }
+.fridge .small .product span { padding: 0; }
 .more-food { align-self: end; min-width: 0; min-height: min(44px, 100%); padding: 2px 6px; border: 0; border-radius: 8px; background: var(--teal); color: #fff; font-size: 14px; font-weight: 700; }
 .all-food { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-.all-food .food-box { height: 124px; }
+.all-food :is(.food-box, .product) { height: 124px; }
 .all-food .food-name { white-space: normal; }
 
 /* ---- Drinks, end of the day ---- */

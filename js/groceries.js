@@ -51,6 +51,24 @@ export function groupOf(shop, name) {
   return OTHER;
 }
 
+// ---- Where a grocery is kept ----
+
+export const PLACES = [
+  { id: 'fridge', name: 'מקרר', to: 'למקרר', in: 'במקרר' },
+  { id: 'freezer', name: 'מקפיא', to: 'למקפיא', in: 'במקפיא' },
+  { id: 'cupboard', name: 'ארון', to: 'לארון', in: 'בארון' },
+];
+
+// kitchen.places: where a grocery was moved by hand, by its name. It is kept for the next time it is bought.
+export function placeOf(shop, kitchen, name) {
+  const usual = Object.entries(shop.places).find(([, names]) => names.some((start) => beginsWith(name, start)));
+  return kitchen.places?.[name] ?? usual?.[0] ?? shop.groups.find((group) => group.name === groupOf(shop, name))?.place ?? 'cupboard';
+}
+
+export function setPlace(kitchen, name, place) {
+  kitchen.places = { ...kitchen.places, [name]: place };
+}
+
 // ---- Groceries at home ----
 
 // kitchen.home: rows of { name, covers, amount }. Oil and salt stay until they run out, and covers is null.
