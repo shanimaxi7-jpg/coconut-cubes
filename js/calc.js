@@ -39,16 +39,20 @@ export function sumItems(items) {
 
 // Food that was written, photographed or approved in the chat replaces the suggestion of the menu.
 // Something sweet from its own button is an addition, so it replaces nothing.
-const replacesMenu = (entry) => entry.items.length > 0 && entry.source !== 'menu' && entry.source !== 'sweet';
+// A meal that was skipped has an entry without food, so its suggestion is out as well.
+const replacesMenu = (entry) => entry.source === 'skipped' || (entry.items.length > 0 && entry.source !== 'menu' && entry.source !== 'sweet');
+export const isSkipped = (foodLog, slot) => foodLog.some((entry) => entry.slot === slot && entry.source === 'skipped');
 export const isReplaced = (foodLog, slot) => foodLog.some((entry) => entry.slot === slot && replacesMenu(entry));
 
 // What was really eaten: the suggestion and its replacement never count together
 export const eatenEntries = (foodLog) => foodLog.filter((entry) => entry.source !== 'menu' || !isReplaced(foodLog, entry.slot));
 
-// Adds an entry, and takes the tick of the suggestion off if the entry replaces it
+// Adds an entry, and takes the tick of the suggestion off if the entry replaces it.
+// Food that was eaten after all cancels the skipping.
 export function addEntry(foodLog, entry) {
   const free_meal = foodLog.some((item) => item.slot === entry.slot && item.free_meal);
-  return eatenEntries([...foodLog, { ...entry, free_meal }]);
+  const kept = entry.source === 'sweet' ? foodLog : foodLog.filter((item) => item.slot !== entry.slot || item.source !== 'skipped');
+  return eatenEntries([...kept, { ...entry, free_meal }]);
 }
 
 // The free meal is kept in the log and is not counted

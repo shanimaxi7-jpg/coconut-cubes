@@ -59,7 +59,7 @@ const roundTotals = ({ calories, protein }) => ({ calories: Math.round(calories)
 function meal(slot, entries) {
   if (!entries.length) return null;
   return h('section', {}, h('h3', {}, slot.name), entries.map((entry) => h('div', {},
-    h('p', {}, entry.items.map((item) => item.name).join(', ') || 'ארוחה חופשית', ' ',
+    h('p', {}, entry.items.map((item) => item.name).join(', ') || (entry.source === 'skipped' ? 'לא אכלתי' : 'ארוחה חופשית'), ' ',
       entry.items.length > 0 && h('small', {}, `(${nutrition(roundTotals(sumItems(entry.items)))})`), ' ',
       entry.estimated && h('span', { class: 'tag' }, 'הערכה'), ' ',
       entry.free_meal && h('span', { class: 'tag' }, 'לא נספר')),

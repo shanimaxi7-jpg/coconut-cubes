@@ -1,4 +1,4 @@
-import { SLOTS, addEntry, dayTotals, daysBetween, isReplaced, progress, sumItems, today, weekday, weightProgress } from '../calc.js';
+import { SLOTS, addEntry, dayTotals, daysBetween, isReplaced, isSkipped, progress, sumItems, today, weekday, weightProgress } from '../calc.js';
 import { currentWeight, getDay, removeFile, state, updateDay } from '../data.js';
 import { checkbox, h, icon, iconButton, openSheet, progressBar, redraw, saveFailed } from '../ui.js';
 import { openLog } from './log.js';
@@ -97,6 +97,11 @@ function mealCard(day, slot, change, draw) {
     }
   });
 
+  const skip = () => change((next) => {
+    next.food_log = addEntry(next.food_log, { id: crypto.randomUUID(), slot: slot.id, items: [], source: 'skipped', place: 'home', estimated: false, photo_path: null, time: new Date().toISOString() });
+  });
+  const unskip = () => change((next) => { next.food_log = next.food_log.filter((entry) => entry.slot !== slot.id || entry.source !== 'skipped'); });
+
   const log = (file = null) => openLog({ date: day.date, slot: slot.id, file, replaces: ticked && !replaced, onSaved: draw });
   const picker = h('input', {
     type: 'file', accept: 'image/*', hidden: true,
@@ -104,6 +109,13 @@ function mealCard(day, slot, change, draw) {
   });
   const list = own.map((entry) => loggedEntry(day, entry, change, draw));
   const free = weekday(day.date) === 6 && freeMeal(day, slot, isFree, change);
+
+  if (isSkipped(day.food_log, slot.id)) {
+    return h('article', { class: 'card meal' },
+      h('div', { class: 'spread meal-title' }, h('h3', {}, slot.name), h('span', {}, 'לא אכלתי')),
+      list,
+      h('button', { type: 'button', class: 'btn text', 'aria-label': `ביטול הדילוג, ${slot.name}`, onClick: unskip }, 'ביטול'));
+  }
 
   if (replaced) {
     return h('article', { class: 'card meal' },
@@ -125,7 +137,9 @@ function mealCard(day, slot, change, draw) {
       iconButton('write', `לכתוב מה אכלתי, ${slot.name}`, () => log()),
       iconButton('camera', `לצלם מה אכלתי, ${slot.name}`, () => picker.click()),
       picker),
-    meal && !ticked && h('div', { class: 'swap-row' }, swapButton(day.date, slot, meal, [], draw)),
+    !ticked && !isFree && h('div', { class: 'swap-row' },
+      meal && swapButton(day.date, slot, meal, [], draw),
+      h('button', { type: 'button', class: 'btn text', 'aria-label': `לא אכלתי, ${slot.name}`, onClick: skip }, 'לא אכלתי')),
     list,
     free);
 }
@@ -158,7 +172,7 @@ function freeMeal(day, slot, isFree, change) {
   };
   const mark = (next) => {
     clear(next);
-    const mine = next.food_log.filter((entry) => entry.slot === slot.id);
+    const mine = next.food_log.filter((entry) => entry.slot === slot.id && entry.source !== 'skipped');
     for (const entry of mine) entry.free_meal = true;
     if (!mine.length) {
       next.food_log.push({ id: crypto.randomUUID(), slot: slot.id, items: [], source: 'manual', place: 'home', estimated: false, free_meal: true, photo_path: null, time: new Date().toISOString() });

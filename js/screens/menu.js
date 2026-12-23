@@ -1,4 +1,4 @@
-import { DAY_LETTERS, DAY_NAMES, SLOTS, addDays, findReplacements, isReplaced, planDays, shortDate, sumItems, today, weekStart, weekday } from '../calc.js';
+import { DAY_LETTERS, DAY_NAMES, SLOTS, addDays, findReplacements, isReplaced, isSkipped, planDays, shortDate, sumItems, today, weekStart, weekday } from '../calc.js';
 import { addMeal, getDay, setMeal, state } from '../data.js';
 import { askAi } from '../ai.js';
 import { nutrition, recipe } from '../meal-view.js';
@@ -69,7 +69,7 @@ function mealCard(day, slot, meal, canChange, draw) {
   return h('article', { class: 'card meal meal-row' },
     h('button', { type: 'button', class: 'meal-name', 'aria-label': `${slot.name}: ${meal.name}. הוראות הכנה`, onClick: () => openMeal(meal.id) },
       h('h3', {}, slot.name), h('span', {}, meal.name), h('small', {}, nutrition(meal))),
-    canChange && (eaten ? h('span', { class: 'done small' }, replaced ? '✓ תועד אוכל אחר' : '✓ נאכל') : swapButton(day.date, slot, meal, filters, draw)));
+    canChange && (eaten ? h('span', { class: 'done small' }, isSkipped(day.food_log, slot.id) ? 'לא אכלתי' : replaced ? '✓ תועד אוכל אחר' : '✓ נאכל') : swapButton(day.date, slot, meal, filters, draw)));
 }
 
 // Also used in "My day", without the filters, because they are not shown there
