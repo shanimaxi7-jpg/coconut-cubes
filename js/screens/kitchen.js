@@ -201,18 +201,46 @@ function portionFields(item) {
   // How many portions the whole pot made, also after some of them were eaten
   const made = () => (isNew ? readNumber(portions) : item.made ?? item.portions);
 
+  // The numbers belong to this recipe. Numbers that were typed by hand are never replaced on saving.
+  let base = text.value.trim();
+  let typed = Boolean(item?.typed);
+  let pot = null;
+  let gaveUp = false;
+  const isStale = () => {
+    const recipe = text.value.trim();
+    if (gaveUp || typed || !recipe || !(made() > 0)) return false;
+    return recipe !== base || readNumber(calories) === null;
+  };
+  const share = () => {
+    calories.value = String(Math.round(pot.calories / made()));
+    protein.value = String(Math.round(pot.protein / made()));
+  };
+  text.addEventListener('input', () => {
+    gaveUp = false;
+    if (text.value.trim() === base) redraw(answerArea);
+    else if (typed) say('המספרים שנכתבו ביד לא השתנו. לעדכון לוחצים על "חישוב קלוריות למנה".', 'small');
+    else if (isStale()) say('הקלוריות והחלבון יחושבו בשמירה.', 'small');
+  });
+  portions.addEventListener('input', () => { if (isNew && pot && !typed && made() > 0) share(); });
+  for (const input of [calories, protein]) input.addEventListener('input', () => { typed = readNumber(calories) !== null; });
+
   const estimate = async (clarification = null) => {
-    if (!text.value.trim() || !(made() > 0)) { say('צריך לכתוב מה נכנס וכמה מנות יצאו.'); return; }
+    const recipe = text.value.trim();
+    if (!recipe || !(made() > 0)) { say('צריך לכתוב מה נכנס וכמה מנות יצאו.'); return false; }
     say('רגע, חושב...', 'small');
     try {
-      const result = await askAi('estimate_text', { text: `בישלתי סיר שלם. להעריך את כל הכמות יחד, ולא מנה אחת. מה נכנס: ${text.value.trim()}`, clarification });
-      if (result.question) { ask(result.question); return; }
-      const sum = sumItems(result.items);
-      calories.value = String(Math.round(sum.calories / made()));
-      protein.value = String(Math.round(sum.protein / made()));
-      say(`הערכה לכל הסיר: ${nutrition({ calories: Math.round(sum.calories), protein: Math.round(sum.protein) })}. חילקתי ל-${made()} מנות, ואפשר לתקן.`, 'small');
+      const result = await askAi('estimate_text', { text: `בישלתי סיר שלם. להעריך את כל הכמות יחד, ולא מנה אחת. מה נכנס: ${recipe}`, clarification });
+      if (result.question) { gaveUp = true; ask(result.question); return false; }
+      pot = sumItems(result.items);
+      share();
+      base = recipe;
+      typed = false;
+      say(`הערכה לכל הסיר: ${nutrition({ calories: Math.round(pot.calories), protein: Math.round(pot.protein) })}. חילקתי ל-${made()} מנות, ואפשר לתקן.`, 'small');
+      return true;
     } catch (error) {
-      say(error.message);
+      gaveUp = true;
+      say(`${error.message} שמירה נוספת תשאיר את המספרים כמו שהם.`);
+      return false;
     }
   };
   const ask = (question) => {
@@ -223,6 +251,7 @@ function portionFields(item) {
   const button = h('button', { type: 'button', class: 'btn second', onClick: () => busy(button, () => estimate()) }, 'חישוב קלוריות למנה');
 
   return {
+    refresh: async () => !isStale() || estimate(),
     view: h('div', { class: 'stack' },
       field('מה נכנס לסיר? (לא חובה)', text, 'כדאי לכתוב גם כמויות'),
       field(isNew ? 'כמה מנות יצאו? (לא חובה)' : 'כמה מנות נשארו?', portions),
@@ -230,7 +259,7 @@ function portionFields(item) {
       h('div', { class: 'two' }, field('קלוריות למנה', calories), field('חלבון למנה (ג׳)', protein))),
     read: () => ({
       recipe: text.value.trim(), portions: readNumber(portions) || null, made: made() || null,
-      calories: readNumber(calories), protein: readNumber(protein),
+      calories: readNumber(calories), protein: readNumber(protein), typed,
     }),
   };
 }
@@ -266,6 +295,8 @@ function openForm(item, change, message = null) {
     event.preventDefault();
     if (!name.value.trim()) { name.value = ''; name.reportValidity(); return; }
     busy(button, async () => {
+      if (draft.kind === 'cooked' && !await portion.refresh()) return;
+      if (!dialog.open) return;
       const saved = { id: item?.id ?? crypto.randomUUID(), name: name.value.trim(), state: draft.state, kind: draft.kind, since: new Date(since.value).toISOString(), keep: readNumber(keep), ...(draft.kind === 'cooked' && portion.read()) };
       const done = await change((kitchen) => { kitchen.items = [...kitchen.items.filter(({ id }) => id !== saved.id), saved]; });
       if (done) { dialog.close(); toast(untilText(saved)); }

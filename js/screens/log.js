@@ -2,10 +2,97 @@
 import { EXTRA, SLOTS, addEntry, slotName, sumItems, timeOn, timeText } from '../calc.js';
 import { photoUrl, removeFile, state, updateDay, uploadPhoto } from '../data.js';
 import { askAi, shrinkPhoto } from '../ai.js';
+import { timesMore } from '../amounts.js';
 import { nutrition } from '../meal-view.js';
-import { busy, field, h, iconButton, numberInput, openSheet, readNumber, saveFailed, toast } from '../ui.js';
+import { busy, field, h, iconButton, numberInput, openSheet, readNumber, redraw, saveFailed, toast } from '../ui.js';
 
 const emptyItem = () => ({ name: '', amount: '', calories: null, protein: null });
+
+// One food in the list. When its name or amount changes, its numbers follow: by the amount when that is
+// possible, and otherwise by a new estimate when it is saved. Numbers that were typed by hand stay.
+function foodRow(item, { byHand, onChange, onEstimate, onRemove }) {
+  const name = h('input', { type: 'text', maxlength: '120', required: true });
+  name.value = item.name;
+  const amount = h('input', { type: 'text', maxlength: '60' });
+  amount.value = item.amount ?? '';
+  const calories = numberInput(item.calories, { max: '5000', required: true });
+  const protein = numberInput(item.protein, { max: '500' });
+  const note = h('div', { class: 'stack small-gap', 'aria-live': 'polite' });
+  const say = (...content) => redraw(note, ...content);
+
+  const read = () => ({
+    name: name.value.trim(), amount: amount.value.trim(), calories: Math.round(readNumber(calories) || 0), protein: Math.round(readNumber(protein) || 0),
+    ...(typed && { typed: true }),
+  });
+  const setNumbers = (values) => {
+    calories.value = values.calories === null ? '' : String(Math.round(values.calories));
+    protein.value = values.protein === null ? '' : String(Math.round(values.protein));
+    onChange();
+  };
+  let typed = Boolean(item.typed);
+  let kept = byHand;
+  let isStale = false;
+  // The food that the numbers belong to
+  let base = { name: name.value.trim(), amount: amount.value.trim(), calories: item.calories, protein: item.protein };
+
+  const foodChanged = () => {
+    const now = read();
+    isStale = false;
+    if (base.calories === null) return;
+    const isSame = now.name === base.name && now.amount === base.amount;
+    if (kept) { say(!isSame && h('small', {}, 'המספרים שנכתבו ביד לא השתנו. לעדכון לוחצים על "חישוב מחדש".')); return; }
+    const times = isSame ? 1 : now.name === base.name ? timesMore(base.amount, now.amount) : null;
+    setNumbers({ calories: base.calories * (times ?? 1), protein: (base.protein ?? 0) * (times ?? 1) });
+    isStale = times === null;
+    say(!isSame && h('small', {}, isStale ? 'הקלוריות והחלבון יחושבו מחדש בשמירה.' : 'המספרים עודכנו לפי הכמות.'));
+  };
+  const numbersTyped = () => {
+    typed = true;
+    kept = true;
+    isStale = false;
+    base = read();
+    say();
+    onChange();
+  };
+  name.addEventListener('input', foodChanged);
+  amount.addEventListener('input', foodChanged);
+  calories.addEventListener('input', numbersTyped);
+  protein.addEventListener('input', numbersTyped);
+
+  // Returns whether there are new numbers. After a failure the next save keeps the numbers as they are.
+  const estimate = async (clarification = null) => {
+    const food = read();
+    isStale = false;
+    if (!food.name) { say(h('small', { class: 'error-text' }, 'צריך לכתוב קודם מה אכלת.')); return false; }
+    say(h('small', {}, 'רגע, חושב...'));
+    try {
+      const result = await askAi('estimate_text', { text: [food.name, food.amount].filter(Boolean).join(', '), clarification });
+      if (result.question) {
+        const answer = h('input', { type: 'text', maxlength: '300' });
+        const next = h('button', { type: 'button', class: 'btn second', onClick: () => { if (answer.value.trim()) busy(next, () => estimate({ question: result.question, answer: answer.value.trim() })); } }, 'המשך');
+        say(field(result.question, answer), next);
+        return false;
+      }
+      typed = false;
+      kept = false;
+      setNumbers(sumItems(result.items));
+      base = { ...read(), name: food.name, amount: food.amount };
+      say(h('small', {}, 'המספרים חושבו מחדש.'));
+      onEstimate();
+      return true;
+    } catch (error) {
+      say(h('small', { class: 'error-text' }, `${error.message} שמירה נוספת תשאיר את המספרים כמו שהם.`));
+      return false;
+    }
+  };
+
+  const again = h('button', { type: 'button', class: 'btn text', onClick: () => busy(again, () => estimate()) }, 'חישוב מחדש');
+  const view = h('fieldset', { class: 'item' }, h('legend', { class: 'sr-only' }, 'מאכל'),
+    h('div', { class: 'item-head' }, field('מאכל', name), iconButton('trash', 'הסרת המאכל', () => { view.remove(); onRemove(); })),
+    h('div', { class: 'three' }, field('כמות', amount), field('קלוריות', calories), field('חלבון (ג׳)', protein)),
+    note, again);
+  return { view, read, refresh: async () => !isStale || estimate() };
+}
 
 export function openLog({ date, slot, entry = null, file = null, replaces = false, onSaved }) {
   // photoPath is a photo that is already uploaded. It is deleted if the panel closes without saving.
@@ -47,7 +134,7 @@ export function openLog({ date, slot, entry = null, file = null, replaces = fals
     const pick = (meal) => {
       draft.source = 'bank';
       draft.estimated = true;
-      showItems([{ name: meal.name, amount: 'מנה', calories: meal.calories, protein: meal.protein }]);
+      showItems([{ name: meal.name, amount: 'מנה', calories: meal.calories, protein: meal.protein }], showMeals);
     };
     show(
       SLOTS.map(({ id, name }) => h('details', {}, h('summary', {}, name),
@@ -60,7 +147,12 @@ export function openLog({ date, slot, entry = null, file = null, replaces = fals
   function showManual() {
     draft.source = draft.photoPath ? 'photo' : 'manual';
     draft.estimated = false;
-    showItems([{ ...emptyItem(), name: draft.text }]);
+    // What was already filled in goes back with it, so nothing has to be typed again
+    showItems([{ ...emptyItem(), name: draft.text }], (items) => {
+      draft.text = items.map((item) => [item.name, item.amount].filter(Boolean).join(', ')).filter(Boolean).join('\n').slice(0, 600);
+      if (draft.photoPath) estimate();
+      else showWrite();
+    });
   }
 
   function showAiError(message) {
@@ -118,7 +210,8 @@ export function openLog({ date, slot, entry = null, file = null, replaces = fals
     return estimate();
   }
 
-  function showItems(items) {
+  // back: what "previous" does, when there is a step to go back to
+  function showItems(items, back = null) {
     const rows = [];
     const list = h('div', { class: 'stack' });
     const total = h('p', { class: 'total', 'aria-live': 'polite' });
@@ -127,24 +220,12 @@ export function openLog({ date, slot, entry = null, file = null, replaces = fals
       total.textContent = `סך הכול: ${Math.round(sum.calories)} קלוריות, ${Math.round(sum.protein)} גרם חלבון`;
     };
     const addRow = (item) => {
-      const name = h('input', { type: 'text', maxlength: '120', required: true });
-      name.value = item.name;
-      const amount = h('input', { type: 'text', maxlength: '60' });
-      amount.value = item.amount ?? '';
-      const calories = numberInput(item.calories, { max: '5000', required: true, onInput: updateTotal });
-      const protein = numberInput(item.protein, { max: '500', onInput: updateTotal });
-      const row = {
-        read: () => ({ name: name.value.trim(), amount: amount.value.trim(), calories: Math.round(readNumber(calories) || 0), protein: Math.round(readNumber(protein) || 0) }),
-      };
-      const box = h('fieldset', { class: 'item' }, h('legend', { class: 'sr-only' }, 'מאכל'),
-        h('div', { class: 'item-head' }, field('מאכל', name), iconButton('trash', 'הסרת המאכל', () => {
-          rows.splice(rows.indexOf(row), 1);
-          box.remove();
-          updateTotal();
-        })),
-        h('div', { class: 'three' }, field('כמות', amount), field('קלוריות', calories), field('חלבון (ג׳)', protein)));
+      const row = foodRow(item, { byHand: Boolean(item.typed) || !draft.estimated, onChange: updateTotal, onEstimate: () => { draft.estimated = true; }, onRemove: () => {
+        rows.splice(rows.indexOf(row), 1);
+        updateTotal();
+      } });
       rows.push(row);
-      list.append(box);
+      list.append(row.view);
     };
     items.forEach(addRow);
     updateTotal();
@@ -163,6 +244,10 @@ export function openLog({ date, slot, entry = null, file = null, replaces = fals
       event.preventDefault();
       if (!rows.length) { toast('צריך להשאיר מאכל אחד לפחות.', true); return; }
       busy(saveButton, async () => {
+        // Food that was changed gets new numbers first. If that fails, its row says so and nothing is saved yet.
+        for (const row of rows) if (!await row.refresh()) return;
+        if (closed) return;
+        updateTotal();
         const fields = { items: rows.map((row) => row.read()), place: draft.place, source: draft.source, estimated: draft.estimated, photo_path: draft.photoPath };
         if (!entry || time.value !== shownTime) fields.time = timeOn(date, time.value);
         try {
@@ -173,7 +258,7 @@ export function openLog({ date, slot, entry = null, file = null, replaces = fals
           });
           draft.saved = true;
           dialog.close();
-          toast('נשמר ✓');
+          toast(`נשמר ✓ ${Math.round(sumItems(fields.items).calories)} קלוריות`);
           onSaved();
         } catch (error) {
           console.error(error);
@@ -185,7 +270,7 @@ export function openLog({ date, slot, entry = null, file = null, replaces = fals
     const photo = draft.photoPath && h('img', { class: 'photo', alt: 'התמונה של הארוחה' });
     if (photo) photoUrl(draft.photoPath).then((url) => { photo.src = url; }, () => photo.remove());
 
-    show(photo, h('form', { class: 'stack', onSubmit: save },
+    show(photo, back && h('button', { type: 'button', class: 'btn text', onClick: () => back(rows.map((row) => row.read())) }, 'הקודם'), h('form', { class: 'stack', onSubmit: save },
       draft.estimated && h('p', {}, h('span', { class: 'tag' }, 'הערכה'), ' המספרים משוערים. אפשר לתקן לפני השמירה.'),
       list,
       h('button', { type: 'button', class: 'btn text', onClick: () => addRow(emptyItem()) }, '+ עוד מאכל'),
