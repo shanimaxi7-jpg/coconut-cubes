@@ -1,6 +1,8 @@
 import { SLOTS, addEntry, dayTotals, daysBetween, isReplaced, isSkipped, progress, sumItems, today, weekday, weightProgress } from '../calc.js';
 import { currentWeight, getDay, removeFile, state, updateDay } from '../data.js';
 import { checkbox, h, icon, iconButton, openSheet, progressBar, redraw, saveFailed } from '../ui.js';
+import { urgentItems } from '../kitchen.js';
+import { untilText } from './kitchen.js';
 import { openLog } from './log.js';
 import { openMeal, swapButton } from './menu.js';
 import { openSweet } from './sweet.js';
@@ -17,9 +19,11 @@ export async function renderToday() {
       h('div', { class: 'title' }, h('img', { src: 'images/logo.png', width: '56', height: '56', alt: '' }), h('h1', {}, 'היום שלי')),
       goalRow(date),
       targets(day),
+      eatFirst(),
       h('section', { class: 'stack small-gap', 'aria-label': 'ארוחות היום' }, SLOTS.map((slot) => mealCard(day, slot, change, draw))),
       h('section', { class: 'card stack' }, workoutBody(day, change)),
-      h('button', { type: 'button', class: 'btn sweet', onClick: () => openSweet(date, draw) }, icon('sweet'), 'בא לי מתוק'));
+      h('button', { type: 'button', class: 'btn sweet', onClick: () => openSweet(date, draw) }, icon('sweet'), 'בא לי מתוק'),
+      h('a', { class: 'card row-link', href: '#kitchen' }, icon('fridge'), h('h2', { class: 'h3' }, 'המטבח שלי'), icon('chevron')));
   };
 
   // Every change is saved first and then drawn, so the screen always shows what is saved
@@ -38,6 +42,15 @@ export async function renderToday() {
 
   await draw();
   return screen;
+}
+
+// Food in the fridge that is close to its limit, or past it
+function eatFirst() {
+  const items = urgentItems(state.profile.kitchen.items);
+  if (!items.length) return null;
+  return h('a', { class: 'card eat-first', href: '#kitchen' },
+    h('h2', { class: 'h3' }, 'לשים לב במקרר'),
+    items.map((item) => h('p', {}, h('strong', {}, item.name), ` · ${untilText(item)}`)));
 }
 
 function goalRow(date) {

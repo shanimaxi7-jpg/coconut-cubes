@@ -9,6 +9,7 @@ import { renderToday } from './screens/today.js';
 import { renderMenu } from './screens/menu.js';
 import { renderWorkouts } from './screens/workouts.js';
 import { renderProgress } from './screens/progress.js';
+import { renderKitchen } from './screens/kitchen.js';
 import { renderSettings } from './screens/settings.js';
 import { renderChat } from './screens/chat.js';
 
@@ -22,6 +23,8 @@ const SCREENS = [
 
 // The chat opens from its own round button and not from the bar
 const CHAT = { id: 'chat', render: renderChat };
+// The kitchen opens from "My day" and from the menu
+const KITCHEN = { id: 'kitchen', parent: 'menu', render: renderKitchen };
 
 const root = document.getElementById('screen');
 const nav = document.getElementById('nav');
@@ -50,8 +53,8 @@ async function showScreen({ moveFocus = false } = {}) {
     show(renderFirstWeight(() => { location.hash = 'today'; showScreen(); }));
     return;
   }
-  const screen = [...SCREENS, CHAT].find((item) => `#${item.id}` === location.hash) ?? SCREENS[0];
-  showNav(screen.id);
+  const screen = [...SCREENS, CHAT, KITCHEN].find((item) => `#${item.id}` === location.hash) ?? SCREENS[0];
+  showNav(screen.parent ?? screen.id);
   try {
     await ensureWeeks();
     const content = await screen.render();

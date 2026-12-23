@@ -1,5 +1,7 @@
 import { DAY_LETTERS, DAY_NAMES, SLOTS, addDays, findReplacements, isReplaced, isSkipped, planDays, shortDate, sumItems, today, weekStart, weekday } from '../calc.js';
 import { addMeal, getDay, setMeal, state } from '../data.js';
+import { atHome } from '../groceries.js';
+import { freshness } from '../kitchen.js';
 import { askAi } from '../ai.js';
 import { nutrition, recipe } from '../meal-view.js';
 import { busy, field, h, icon, openSheet, redraw, saveFailed, toast, weekPicker } from '../ui.js';
@@ -41,7 +43,8 @@ export async function renderMenu() {
         ? meals.map(({ slot, meal }) => mealCard(day, slot, meal, date >= now, draw))
         : [h('p', { class: 'card' }, 'אין תפריט ליום הזה.')]),
       date >= now && homeCard(date, draw),
-      h('button', { type: 'button', class: 'card row-link', onClick: openShopping }, icon('cart'), h('h2', { class: 'h3' }, 'רשימת קניות'), icon('chevron')));
+      h('button', { type: 'button', class: 'card row-link', onClick: () => openShopping() }, icon('cart'), h('h2', { class: 'h3' }, 'רשימת קניות'), icon('chevron')),
+      h('a', { class: 'card row-link', href: '#kitchen' }, icon('fridge'), h('h2', { class: 'h3' }, 'המטבח שלי'), icon('chevron')));
   };
 
   await draw();
@@ -119,6 +122,13 @@ function homeCard(date, draw) {
   const input = h('textarea', { rows: '2', maxlength: '600', required: true, placeholder: 'למשל: ביצים, קישוא, אורז, טונה' });
   input.value = home.text;
   input.addEventListener('input', () => { home.text = input.value; });
+  const { kitchen } = state.profile;
+  const inKitchen = [...kitchen.items.filter((item) => freshness(item) !== 'over'), ...atHome(kitchen, today())].map((item) => item.name);
+  const fill = () => {
+    const typed = input.value.trim();
+    input.value = [typed, ...inKitchen.filter((name) => !typed.includes(name))].filter(Boolean).join(', ').slice(0, 600);
+    home.text = input.value;
+  };
   const slots = h('div', { class: 'pills', role: 'group', 'aria-label': 'לאיזו ארוחה' });
   const drawSlots = () => redraw(slots, SLOTS.map((slot) => pill(slot.name, home.slot === slot.id, () => { home.slot = slot.id; drawSlots(); })));
   drawSlots();
@@ -143,7 +153,8 @@ function homeCard(date, draw) {
     });
   };
   return h('form', { class: 'card stack', onSubmit: submit },
-    h('h2', {}, 'מה יש לי בבית?'), field('המצרכים שיש לי', input), slots, error, button);
+    h('h2', {}, 'מה יש לי בבית?'), field('המצרכים שיש לי', input),
+    inKitchen.length > 0 && h('button', { type: 'button', class: 'btn text', onClick: fill }, 'להוסיף ממה שרשום במטבח שלי'), slots, error, button);
 }
 
 function openSuggestion({ meal, note }, date, slot, draw) {

@@ -1,5 +1,6 @@
 // Reading and saving. Row Level Security limits every call to the signed-in user.
 import { supabase } from './supabase.js';
+import { DAYS } from './groceries.js';
 import { hold } from './update.js';
 import { SLOTS, addDays, goalReachedOn, isReplaced, menuForDate, planWeeks, today, weekStart, weekday, workoutForDate } from './calc.js';
 
@@ -38,6 +39,42 @@ async function loadHistory() {
 
 export async function saveProfile(changes) {
   state.profile = check(await hold(supabase.from('profile').update(changes).eq('user_id', state.userId).select().single()));
+}
+
+// ---- The kitchen: one column of the profile, used on the phone and on the computer ----
+
+let shop = null;
+export async function loadShop() {
+  if (!shop) {
+    const response = await fetch('data/shopping.json');
+    if (!response.ok) throw new Error(`shopping.json: ${response.status}`);
+    shop = await response.json();
+  }
+  return shop;
+}
+
+export async function loadKitchen() {
+  const { kitchen } = check(await supabase.from('profile').select('kitchen').eq('user_id', state.userId).single());
+  state.profile = { ...state.profile, kitchen };
+}
+
+// Saves only if nobody else saved in the meantime. Otherwise it reloads and applies the change again.
+export const updateKitchen = (change) => hold(saveKitchen(change));
+
+async function saveKitchen(change) {
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    if (attempt > 0) await loadKitchen();
+    const { version } = state.profile.kitchen;
+    const kitchen = structuredClone(state.profile.kitchen);
+    change(kitchen);
+    kitchen.version = version + 1;
+    const saved = check(await supabase.from('profile').update({ kitchen }).eq('user_id', state.userId).eq('kitchen->>version', version).select('kitchen').maybeSingle());
+    if (saved) {
+      state.profile = { ...state.profile, ...saved };
+      return;
+    }
+  }
+  throw new Error('conflict');
 }
 
 // Runs once at a time, so two screens cannot build two different menus
@@ -160,7 +197,7 @@ export async function addMeal(slot, { name, calories, protein, ingredients, step
 // The menus of the coming seven days, without meals that were already eaten today
 export async function comingMenus() {
   const now = today();
-  const list = await Promise.all(Array.from({ length: 7 }, (_, index) => getDay(addDays(now, index))));
+  const list = await Promise.all(Array.from({ length: DAYS }, (_, index) => getDay(addDays(now, index))));
   return list.map((day) => Object.fromEntries(SLOTS
     .filter(({ id }) => day.menu[id] && !isReplaced(day.food_log, id) && !day.food_log.some((entry) => entry.slot === id && entry.source === 'menu'))
     .map(({ id }) => [id, day.menu[id]])));
