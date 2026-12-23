@@ -2,7 +2,7 @@
 import { supabase } from './supabase.js';
 import { ensureWeeks, forget, loadAll, state } from './data.js';
 import { today } from './calc.js';
-import { h, icon } from './ui.js';
+import { busy, h, icon } from './ui.js';
 import { endSplash } from './splash.js';
 import { startUpdates } from './update.js';
 import { renderLogin, renderFirstWeight } from './screens/login.js';
@@ -12,21 +12,36 @@ import { renderMenu } from './screens/menu.js';
 import { renderWorkouts } from './screens/workouts.js';
 import { renderProgress } from './screens/progress.js';
 import { renderKitchen } from './screens/kitchen.js';
+import { renderShopping } from './screens/shopping.js';
+import { openAdd } from './screens/add.js';
 import { renderSettings } from './screens/settings.js';
 import { renderChat } from './screens/chat.js';
 
 const SCREENS = [
-  { id: 'today', name: 'היום שלי', icon: 'home', render: renderToday },
-  { id: 'menu', name: 'תפריט', icon: 'menu', render: renderMenu },
-  { id: 'kitchen', name: 'המטבח', icon: 'fridge', render: renderKitchen },
-  { id: 'workouts', name: 'אימונים', icon: 'dumbbell', render: renderWorkouts },
-  { id: 'progress', name: 'התקדמות', icon: 'chart', render: renderProgress },
+  { id: 'today', bar: 'today', render: renderToday },
+  { id: 'menu', bar: 'menu', render: renderMenu },
+  { id: 'kitchen', bar: 'menu', render: () => renderKitchen(0) },
+  { id: 'pantry', bar: 'menu', render: () => renderKitchen(1) },
+  { id: 'shopping', bar: 'menu', render: renderShopping },
+  { id: 'workouts', bar: 'workouts', render: renderWorkouts },
+  { id: 'progress', bar: 'progress', render: renderProgress },
+];
+
+// The bar at the bottom. The button in its middle adds food or a drink from every screen.
+const BAR = [
+  { id: 'today', name: 'היום שלי', icon: 'home' },
+  { id: 'menu', name: 'תזונה', icon: 'menu' },
+  { id: 'add', name: 'הוספה', icon: 'plus' },
+  { id: 'workouts', name: 'אימונים', icon: 'dumbbell' },
+  { id: 'progress', name: 'מעקב', icon: 'chart' },
 ];
 
 // The chat opens from its own round button and not from the bar
 const CHAT = { id: 'chat', render: renderChat };
 // The settings open from the top of every screen
 const SETTINGS = { id: 'settings', render: renderSettings };
+
+const findScreen = () => [...SCREENS, CHAT, SETTINGS].find((item) => `#${item.id}` === location.hash) ?? SCREENS[0];
 
 const root = document.getElementById('screen');
 const nav = document.getElementById('nav');
@@ -40,13 +55,21 @@ function show(content) {
   endSplash();
 }
 
+// After something was added, the screens that show food are drawn again
+const afterAdding = () => { if (['today', 'menu'].includes(findScreen().bar)) showScreen(); };
+
 function showNav(activeId) {
   nav.hidden = !activeId;
   chatLink.hidden = !activeId || activeId === CHAT.id;
   document.body.classList.toggle('with-nav', Boolean(activeId));
-  document.body.classList.toggle('in-kitchen', activeId === 'kitchen');
-  nav.replaceChildren(...SCREENS.map((screen) =>
-    h('a', { href: `#${screen.id}`, 'aria-current': screen.id === activeId ? 'page' : null }, icon(screen.icon), h('span', {}, screen.name))));
+  document.body.classList.toggle('in-kitchen', ['kitchen', 'pantry'].includes(activeId));
+  const active = SCREENS.find(({ id }) => id === activeId)?.bar;
+  nav.replaceChildren(...BAR.map((item) => {
+    const content = [h('span', { class: 'nav-icon' }, icon(item.icon)), h('span', {}, item.name)];
+    if (item.id !== 'add') return h('a', { href: `#${item.id}`, 'aria-current': item.id === active ? 'page' : null }, content);
+    const button = h('button', { type: 'button', class: 'nav-add', 'aria-label': 'הוספה של אוכל או שתייה', onClick: () => busy(button, () => openAdd(afterAdding)) }, content);
+    return button;
+  }));
 }
 
 async function showScreen({ moveFocus = false } = {}) {
@@ -57,7 +80,7 @@ async function showScreen({ moveFocus = false } = {}) {
     show(renderFirstWeight(() => { location.hash = 'today'; showScreen(); }));
     return;
   }
-  const screen = [...SCREENS, CHAT, SETTINGS].find((item) => `#${item.id}` === location.hash) ?? SCREENS[0];
+  const screen = findScreen();
   showNav(screen.id);
   try {
     await ensureWeeks();
@@ -103,6 +126,9 @@ supabase.auth.onAuthStateChange((event, session) => {
 });
 
 startUpdates();
+
+// Once the picture has scrolled away, the title gets a background of its own
+addEventListener('scroll', () => document.body.classList.toggle('scrolled', scrollY > 24), { passive: true });
 
 addEventListener('hashchange', () => showScreen({ moveFocus: true }));
 

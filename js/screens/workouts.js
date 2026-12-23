@@ -1,6 +1,6 @@
 import { DAY_LETTERS, DAY_NAMES, activitiesOn, addDays, didSomething, lastPerformance, planDays, plannedMinutes, shortDate, today, weekStart, weekday, walkMinutesLeft } from '../calc.js';
 import { getDay, moveExercises, state, swapWorkouts, updateDay } from '../data.js';
-import { busy, checkbox, field, h, icon, numberInput, openSheet, readNumber, redraw, saveFailed, screenHead, toast, weekPicker } from '../ui.js';
+import { busy, checkbox, field, h, icon, numberInput, openSheet, readNumber, redraw, saveFailed, screenHead, sectionTitle, toast } from '../ui.js';
 import { physioCard } from './physio.js';
 
 let selected = null;
@@ -30,9 +30,9 @@ export async function renderWorkouts() {
     const buttons = [date <= now && moveButton(day, draw), date >= now && !didSomething(day.workout) && swapButton(day, draw)].filter(Boolean);
     redraw(screen,
       screenHead('אימונים'),
-      h('div', { class: 'stack' }, weekPicker(planDays(start, state.profile.start_date), date, DAY_LETTERS, DAY_NAMES, (next) => { selected = next; draw(); }),
-        h('h2', {}, `יום ${DAY_NAMES[weekday(date)]}, ${shortDate(date)}`)),
-      h('section', { class: 'card stack' }, workoutBody(day, change, { full: true, locked: date > now })),
+      dayTiles(await Promise.all(planDays(start, state.profile.start_date).map((other) => getDay(other))), date, (next) => { selected = next; draw(); }),
+      sectionTitle('calendar', `יום ${DAY_NAMES[weekday(date)]}, ${shortDate(date)}`),
+      h('section', { class: 'card workout-card' }, workoutHead(day), h('div', { class: 'stack' }, workoutBody(day, change, date > now))),
       activitiesCard(day, change, date > now),
       date <= now && makeupCard(day, change),
       buttons.length > 0 && h('div', { class: 'stack' }, buttons),
@@ -43,14 +43,35 @@ export async function renderWorkouts() {
   return screen;
 }
 
+const isRest = ({ type }) => !type || type === 'rest';
+const workoutIcon = (workout) => (isRest(workout) ? 'rest' : workout.type === 'strength' ? 'dumbbell' : 'walk');
+
+// The week, with what each day has
+const dayTiles = (days, date, onPick) => h('div', { class: 'day-tiles', role: 'group', 'aria-label': 'בחירת יום' }, days.map((day) =>
+  h('button', { type: 'button', 'aria-pressed': String(day.date === date), 'aria-label': `יום ${DAY_NAMES[weekday(day.date)]}`, onClick: () => onPick(day.date) },
+    icon(workoutIcon(day.workout)), h('span', {}, DAY_LETTERS[weekday(day.date)]))));
+
+const minutesOf = ({ walk, yoga }) => walk?.minutes ?? yoga?.minutes;
+const exercisesDone = ({ exercises = [] }) => {
+  const list = exercises.filter((exercise) => !exercise.moved_to);
+  return list.length ? `${list.filter((exercise) => exercise.done).length} מתוך ${list.length} תרגילים` : null;
+};
+
+// What the workout is, on the picture. more: a button under it.
+export function workoutHead({ workout }, heading = null, more = null) {
+  const amount = exercisesDone(workout) ?? (minutesOf(workout) && `${minutesOf(workout)} דקות`);
+  return h('div', { class: 'workout-view' },
+    heading && h('p', { class: 'strong' }, icon(workoutIcon(workout)), heading),
+    h('h2', {}, isRest(workout) ? 'היום מנוחה' : [workout.title, workout.extra].filter(Boolean).join(' + ')),
+    !isRest(workout) && amount && h('p', {}, icon('clock'), amount),
+    more);
+}
+
 // Also used in "My day". A future day can be viewed, and is filled in when it arrives.
-export function workoutBody(day, change, { full = false, locked = false } = {}) {
+export function workoutBody(day, change, locked = false) {
   const { workout } = day;
-  if (!workout.type || workout.type === 'rest') return [h('h3', {}, 'היום מנוחה')];
-  const heading = h('div', { class: 'workout-head' }, icon(workout.type === 'strength' ? 'dumbbell' : 'walk'),
-    h('div', {}, h('h3', {}, full ? workout.title : 'האימון של היום'), !full && h('span', {}, [workout.title, workout.extra].filter(Boolean).join(' + '))));
+  if (isRest(workout)) return [];
   return [
-    heading,
     locked && h('p', { class: 'small' }, 'זו התוכנית. מה שעשית בפועל, גם יותר או פחות, רושמים כשהיום מגיע.'),
     ...workout.exercises.map((exercise, index) => exerciseRow(day, exercise, index, change, locked)),
     workout.extra && timedRow({

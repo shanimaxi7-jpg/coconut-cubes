@@ -53,7 +53,7 @@ export async function renderSettings() {
 
     redraw(screen,
       screenHead('יעדים והגדרות'),
-      h('form', { class: 'bands', onSubmit: save },
+      h('form', { class: 'stack', onSubmit: save },
         h('section', { class: 'card stack' }, h('h2', {}, 'היעדים שלי'),
           h('div', { class: 'two' }, field('קלוריות ליום', calories), field('חלבון ליום (גרם)', protein), field('יעד משקל (ק"ג)', targetWeight), field('תאריך יעד', targetDate), field('תאריך התחלה', startDate))),
         h('section', { class: 'card stack' }, h('h2', {}, 'משקלים'),

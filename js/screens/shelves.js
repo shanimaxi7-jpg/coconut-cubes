@@ -1,45 +1,36 @@
-// The pictures of my kitchen: two pages to swipe between, with the food and the groceries on the shelves
+// The pictures of my kitchen: the fridge and the pantry, with what is really at home on their shelves
 import { groceryPicture } from '../food-pictures.js';
-import { h, icon } from '../ui.js';
+import { h } from '../ui.js';
 
-const PLACES = [
-  { name: 'מקרר ומקפיא', image: 'images/kitchen/fridge.webp', size: [900, 1350] },
-  { name: 'ארון', image: 'images/kitchen/cupboard.webp', size: [900, 1350] },
+const PICTURES = [
+  { name: 'מקרר ומקפיא', image: 'images/kitchen/fridge.webp' },
+  { name: 'מזווה', image: 'images/kitchen/pantry.webp' },
 ];
 
 // From the top shelf to the bottom one, with the topics of the shopping list that stand on each
-const CUPBOARD = [
+const PANTRY = [
   { name: 'שמנים, רטבים ותבלינים', rows: ['shelf-1'], groups: ['שמנים, רטבים ותבלינים'] },
   { name: 'שימורים ויבשים', rows: ['shelf-2', 'shelf-3'], groups: ['שימורים ומוצרים יבשים'] },
   { name: 'לחם ושונות', rows: ['shelf-4'], groups: ['לחם ומאפים', 'ניקיון ובית', 'שונות'] },
   { name: 'ירקות, פירות ועוד', rows: ['shelf-5'], groups: ['ירקות ופירות', 'בשר ודגים', 'מקרר וביצים', 'קפואים'] },
 ];
-
-// These stand on the shelves of the fridge, in this order, and all the rest on its door
-const NOT_ON_DOOR = ['ירקות ופירות', 'בשר ודגים'];
+const IN_ROW = 5;
 
 // contents: the element of each page. They are filled again on every change, and the page that is shown stays.
 export function kitchenPages(contents, onShow) {
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
-  const tabs = PLACES.map(({ name }, index) => h('button', { type: 'button', class: 'kitchen-tab', 'aria-pressed': String(index === 0), onClick: () => goTo(index) }, name));
-  // In Hebrew the second page is on the left, and there the position is negative
-  const goTo = (index) => track.scrollTo({ left: -index * track.clientWidth, behavior: calm.matches ? 'auto' : 'smooth' });
-  const arrow = (index, style) => h('button', { type: 'button', class: `page-arrow ${style}`, hidden: index === 0, 'aria-label': `מעבר אל ${PLACES[index].name}`, onClick: () => goTo(index) }, h('span', {}, icon('chevron')));
-  const [next, back] = [arrow(1, 'to-next'), arrow(0, 'to-back')];
+  let shown = 0;
   const track = h('div', { class: 'kitchen-pages', onScroll: () => {
-    const shown = Math.round(Math.abs(track.scrollLeft) / track.clientWidth);
-    onShow(shown);
-    next.hidden = shown === 1;
-    back.hidden = shown === 0;
-    tabs.forEach((tab, index) => tab.setAttribute('aria-pressed', String(index === shown)));
-  } }, contents.map((content, index) => h('section', { 'aria-label': PLACES[index].name }, content)));
-  return [h('div', { class: 'kitchen-tabs', role: 'group', 'aria-label': 'מה להציג' }, tabs), h('div', { class: 'kitchen-view' }, track, next, back)];
+    const page = Math.round(Math.abs(track.scrollLeft) / track.clientWidth);
+    if (page !== shown) { shown = page; onShow(page); }
+  } }, contents.map((content, index) => h('section', { 'aria-label': PICTURES[index].name }, content)));
+  // In Hebrew the second page is on the left, and there the position is negative
+  const goTo = (index, isFirst = false) => track.scrollTo({ left: -index * track.clientWidth, behavior: isFirst || calm.matches ? 'instant' : 'smooth' });
+  return { view: h('div', { class: 'kitchen-view' }, track), goTo };
 }
 
-function picture(index, ...content) {
-  const { image, size: [width, height] } = PLACES[index];
-  return h('div', { class: `kitchen-picture ${index ? 'cupboard' : 'fridge'}` }, h('img', { src: image, alt: '', width, height }), content);
-}
+const picture = (index, ...content) =>
+  h('div', { class: `kitchen-picture ${index ? 'pantry' : 'fridge'}` }, h('img', { class: 'furniture', src: PICTURES[index].image, alt: '', width: 1100, height: 1650 }), content);
 
 // When there is no place for all, the last place opens the rest
 function place(list, room, view, openAll) {
@@ -52,55 +43,52 @@ function place(list, room, view, openAll) {
 // Products with a picture come first, so they are the ones that stand on the shelf
 const picturesFirst = (names) => [...names].sort((a, b) => Boolean(groceryPicture(b)) - Boolean(groceryPicture(a)));
 
+// Without a picture it is a plain jar with the name on it
 function product(name, open) {
   const image = groceryPicture(name);
-  return h('button', { type: 'button', class: 'product', 'aria-label': name, onClick: () => open(name) }, image && h('img', { src: image, alt: '' }), h('span', {}, name));
+  return h('button', { type: 'button', class: image ? 'product' : 'product jar', 'aria-label': name, onClick: () => open(name) }, image && h('img', { src: image, alt: '' }), h('span', {}, name));
 }
 
+// Bottles and jars stand on the door
+const ON_DOOR = [/^(משקה|חלב|מיץ|מי|יין) /, /^(רוטב|חרדל|מיונז|קטשופ|מייפל|ריבה|ריבת|מלפפון חמוץ|מלפפונים חמוצים)/];
+const DOOR = ['door-1', 'door-2', 'door-3', 'door-4'];
+// The rest stands inside in this order, so meat is below the vegetables
+const INSIDE = ['מקרר וביצים', 'ירקות ופירות', 'בשר ודגים'];
+
 // cooked, thawed, frozen: boxes with a date. cold, icy: names of groceries in the fridge and in the freezer.
-// The cooked food is on top and what was thawed is at the bottom, away from it. Groceries fill the door
-// first, and then the shelves that are left.
+// The cooked food is on top and what was thawed is at the bottom, away from it.
 export function fridgePicture({ cooked, thawed, frozen, cold, icy }, groupOf, viewBox, openProduct, openAll) {
   const view = (item) => (typeof item === 'string' ? product(item, openProduct) : viewBox(item));
-  const shelves = (name, list, rows, style, emptyText) => {
-    const inRow = style === 'small' ? 4 : 2;
+  const shelves = (name, list, rows, inRow, emptyText) => {
     const cells = place(list, rows.length * inRow, view, () => openAll(name, list, view));
-    return rows.map((row, index) => h('div', { class: `kitchen-shelf ${row} ${style}` },
+    return rows.map((row, index) => h('div', { class: `kitchen-shelf in-row-${inRow} ${row}` },
       index === 0 && !list.length && emptyText ? h('p', { class: 'shelf-note' }, emptyText) : cells.slice(index * inRow, (index + 1) * inRow)));
   };
 
-  const DOOR = ['door-1', 'door-2', 'door-3', 'door-4'];
-  const forDoor = picturesFirst(cold.filter((name) => !NOT_ON_DOOR.includes(groupOf(name))));
-  const onDoor = forDoor.slice(0, DOOR.length * 2);
-  // Meat is last, so it is below the vegetables
-  const inside = [...forDoor.slice(onDoor.length), ...NOT_ON_DOOR.flatMap((group) => picturesFirst(cold.filter((name) => groupOf(name) === group)))];
+  const onDoor = ON_DOOR.flatMap((words) => picturesFirst(cold.filter((name) => words.test(name)))).slice(0, DOOR.length);
+  const order = (name) => (INSIDE.indexOf(groupOf(name)) + INSIDE.length) % INSIDE.length;
+  const inside = picturesFirst(cold.filter((name) => !onDoor.includes(name))).sort((a, b) => order(a) - order(b));
 
   const rows = ['shelf-1', 'shelf-2', 'shelf-3', ...(thawed.length ? [] : ['shelf-4'])];
-  const needed = Math.max(1, Math.ceil(cooked.length / 2));
-  // Groceries always keep one shelf, and two when nothing was thawed
-  const cookedRows = Math.min(needed, inside.length ? 2 : 3);
+  const cookedRows = Math.min(Math.max(1, Math.ceil(cooked.length / 4)), inside.length ? 2 : 3);
   const isEmpty = !cooked.length && !thawed.length && !cold.length;
   return picture(0,
-    h('h2', { class: 'fridge-title' }, 'מקרר'),
-    shelves('מבושל', cooked, rows.slice(0, cookedRows), '', isEmpty && 'המקרר ריק'),
-    shelves('ירקות, פירות ועוד', inside, rows.slice(cookedRows), 'small'),
-    shelves('הופשר', thawed, ['shelf-4'].filter(() => thawed.length), ''),
-    thawed.length > 0 && h('p', { class: 'shelf-name thawed-name' }, 'הופשר'),
-    shelves('דלת המקרר', onDoor, DOOR, 'door'),
-    h('h2', { class: 'freezer-title' }, 'מקפיא'),
-    shelves('מקפיא', [...frozen, ...picturesFirst(icy)], ['drawer-1', 'drawer-2'], '', 'המקפיא ריק'));
+    shelves('מבושל', cooked, rows.slice(0, cookedRows), 4, isEmpty && 'המקרר ריק'),
+    shelves('במקרר', inside, rows.slice(cookedRows), IN_ROW),
+    thawed.length > 0 && [shelves('הופשר', thawed, ['shelf-4'], 4), h('p', { class: 'thawed-name' }, 'הופשר')],
+    shelves('דלת המקרר', onDoor, DOOR, 1),
+    shelves('מקפיא', [...frozen, ...picturesFirst(icy)], ['drawer-1', 'drawer-2'], 3, 'המקפיא ריק'));
 }
 
-export const cupboardShelves = (names, groupOf) => CUPBOARD.map(({ name, rows, groups }) => ({
+export const pantryShelves = (names, groupOf) => PANTRY.map(({ name, rows, groups }) => ({
   name, rows, items: picturesFirst(names.filter((item) => groups.includes(groupOf(item)))),
 }));
 
 // count: how many groceries there are in the whole house
-export function cupboardPicture(shelves, count, openProduct, openAll) {
-  return picture(1, shelves.map(({ name, rows, items }) => {
-    const cells = place(items, rows.length * 4, (item) => product(item, openProduct), openAll);
-    return rows.map((row, index) => h('div', { class: `kitchen-shelf ${row}` },
-      index === 0 && h('h2', { class: 'shelf-name' }, name), cells.slice(index * 4, (index + 1) * 4)));
+export function pantryPicture(shelves, count, openProduct, openAll) {
+  return picture(1, shelves.map(({ rows, items }) => {
+    const cells = place(items, rows.length * IN_ROW, (item) => product(item, openProduct), openAll);
+    return rows.map((row, index) => h('div', { class: `kitchen-shelf in-row-${IN_ROW} ${row}` }, cells.slice(index * IN_ROW, (index + 1) * IN_ROW)));
   }),
   h('button', { type: 'button', class: 'all-groceries', disabled: !count, onClick: openAll }, count ? `כל מה שיש בבית (${count})` : 'עוד לא רשום מה יש בבית'));
 }

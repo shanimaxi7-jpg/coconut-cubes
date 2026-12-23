@@ -238,7 +238,7 @@ export async function renderChat() {
 
   await draw();
   if ((await getDay(date)).chat.length) scrollDown();
-  return h('div', { class: 'chat' },
+  return h('div', { class: 'screen chat' },
     screenHead('צ׳אט'),
     list,
     h('form', { class: 'composer', onSubmit: submit }, photoBox,

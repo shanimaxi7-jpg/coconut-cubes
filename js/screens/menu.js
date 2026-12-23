@@ -1,12 +1,12 @@
-import { DAY_LETTERS, DAY_NAMES, SLOTS, addDays, findReplacements, isForTomorrow, isReadyFrom, isReplaced, isSkipped, planDays, shortDate, sumItems, today, weekStart, weekday } from '../calc.js';
+import { DAY_NAMES, SLOTS, addDays, findReplacements, isForTomorrow, isReadyFrom, isReplaced, isSkipped, planDays, shortDate, sumItems, today, weekStart, weekday } from '../calc.js';
 import { addMeal, getDay, setMeal, state } from '../data.js';
 import { atHome } from '../groceries.js';
 import { freshness } from '../kitchen.js';
 import { askAi } from '../ai.js';
 import { mealPicture } from '../food-pictures.js';
 import { nutrition, recipe } from '../meal-view.js';
-import { busy, field, h, icon, openSheet, redraw, saveFailed, screenHead, toast, weekPicker } from '../ui.js';
-import { openShopping } from './shopping.js';
+import { busy, field, h, icon, iconButton, openSheet, redraw, saveFailed, screenHead, toast } from '../ui.js';
+import { foodTabs } from './food-tabs.js';
 import { keepDraft } from '../update.js';
 
 // Meals that are cooked once for two days
@@ -20,6 +20,13 @@ let filterList = null;
 const home = { text: '', slot: 'lunch' };
 keepDraft(() => Boolean(home.text.trim()));
 
+// What each meal of a day has to do with the day before it and the day after it
+export async function cookingOn(date) {
+  const [before, day, after] = await Promise.all([-1, 0, 1].map((away) => getDay(addDays(date, away))));
+  const cooking = (slot) => (isReadyFrom(before, day, slot, state.meals, today()) ? READY : isForTomorrow(day, after, slot, state.meals) ? DOUBLE : null);
+  return { day, cooking };
+}
+
 export async function renderMenu() {
   const now = today();
   const start = weekStart(now);
@@ -29,28 +36,38 @@ export async function renderMenu() {
 
   const draw = async () => {
     const date = selected;
-    const [before, day, after] = await Promise.all([-1, 0, 1].map((away) => getDay(addDays(date, away))));
-    if (date !== selected) return;
-    const cooking = (slot) => (isReadyFrom(before, day, slot, state.meals, now) ? READY : isForTomorrow(day, after, slot, state.meals) ? DOUBLE : null);
     const shownWeek = weekStart(date);
     const dates = planDays(shownWeek, state.profile.start_date);
-    const meals = SLOTS.map((slot) => ({ slot, meal: day.menu[slot.id] })).filter((item) => item.meal);
+    const [{ cooking }, days] = await Promise.all([cookingOn(date), Promise.all(dates.map((other) => getDay(other)))]);
+    if (date !== selected) return;
     const pick = (next) => { selected = next; draw(); };
-    const weekButton = (weekDate, name) => pill(name, shownWeek === weekDate, () => pick(weekDate === start ? now : weekDate));
+    const isNext = shownWeek !== start;
+    const details = (day, meals) => h('div', { class: 'day-meals' },
+      date >= now && filterPills(draw),
+      meals.map(({ slot, meal }) => mealCard(day, slot, meal, date >= now && cooking(slot.id), date >= now, draw)));
 
     redraw(screen,
-      screenHead('תפריט'),
-      h('div', { class: 'stack' },
-        h('div', { class: 'pills', role: 'group', 'aria-label': 'בחירת שבוע' }, weekButton(start, 'השבוע'), weekButton(addDays(start, 7), 'השבוע הבא')),
-        weekPicker(dates, date, DAY_LETTERS, DAY_NAMES, pick),
-        h('div', {}, h('h2', {}, `יום ${DAY_NAMES[weekday(date)]}, ${shortDate(date)}`),
-          meals.length > 0 && h('p', {}, nutrition(sumItems(meals.map(({ meal }) => meal))))),
-        date >= now && meals.length > 0 && filterPills(draw)),
-      h('section', { class: 'meals' }, meals.length
-        ? meals.map(({ slot, meal }) => mealCard(day, slot, meal, date >= now && cooking(slot.id), date >= now, draw))
-        : h('p', {}, 'אין תפריט ליום הזה.')),
-      date >= now && homeCard(date, draw),
-      h('button', { type: 'button', class: 'row-link', onClick: () => openShopping() }, icon('cart'), h('h2', { class: 'h3' }, 'רשימת קניות'), icon('chevron')));
+      screenHead('תפריט'), foodTabs('menu'),
+      h('div', { class: 'week-nav' },
+        iconButton('chevron', 'השבוע', () => pick(now), { disabled: !isNext, class: 'icon-btn flip' }),
+        h('h2', {}, icon('calendar'), `${shortDate(dates[0])} עד ${shortDate(dates.at(-1))}`),
+        iconButton('chevron', 'השבוע הבא', () => pick(addDays(start, 7)), { disabled: isNext })),
+      h('div', { class: 'stack small-gap' }, days.map((day) => {
+        const meals = SLOTS.map((slot) => ({ slot, meal: day.menu[slot.id] })).filter((item) => item.meal);
+        const isOpen = day.date === date;
+        // The main meal stands for the day
+        const main = day.menu.lunch ?? meals[0]?.meal;
+        const image = main && mealPicture(main.name);
+        const name = `יום ${DAY_NAMES[weekday(day.date)]}`;
+        return h('section', { class: isOpen ? 'card day open' : 'card day' },
+          h('button', { type: 'button', class: 'day-row', 'aria-expanded': String(isOpen), 'aria-label': `${name}, ${shortDate(day.date)}`, onClick: () => pick(day.date) },
+            h('span', { class: 'grow' }, h('h3', {}, name, h('small', {}, day.date === now ? ' היום' : ` ${shortDate(day.date)}`)),
+              h('span', { class: 'day-main' }, main?.name ?? 'אין תפריט ליום הזה.'),
+              meals.length > 0 && h('small', {}, nutrition(sumItems(meals.map(({ meal }) => meal))))),
+            image && h('img', { class: 'meal-picture', src: image, alt: '' }), icon('chevron')),
+          isOpen && meals.length > 0 && details(day, meals));
+      })),
+      date >= now && homeCard(date, draw));
   };
 
   await draw();

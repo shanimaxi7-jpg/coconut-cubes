@@ -1,7 +1,7 @@
 // How a meal looks: shared by the menu, the suggestions and the chat
 import { h } from './ui.js';
 
-export const nutrition = ({ calories, protein }) => `${calories.toLocaleString('he-IL')} קלוריות · ${protein} גרם חלבון`;
+export const nutrition = ({ calories, protein }) => `${calories.toLocaleString('he-IL')} קלוריות · ${protein} ג׳ חלבון`;
 
 export const amountText = ({ item, amount, unit }) => (unit === 'יחידה' ? `${amount} ${item}` : `${amount} ${unit} ${item}`);
 

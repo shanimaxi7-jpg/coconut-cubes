@@ -56,7 +56,7 @@ export function groupOf(shop, name) {
 export const PLACES = [
   { id: 'fridge', name: 'מקרר', to: 'למקרר', in: 'במקרר' },
   { id: 'freezer', name: 'מקפיא', to: 'למקפיא', in: 'במקפיא' },
-  { id: 'cupboard', name: 'ארון', to: 'לארון', in: 'בארון' },
+  { id: 'cupboard', name: 'מזווה', to: 'למזווה', in: 'במזווה' },
 ];
 
 // kitchen.places: where a grocery was moved by hand, by its name. It is kept for the next time it is bought.

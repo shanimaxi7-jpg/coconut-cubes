@@ -2,7 +2,7 @@
 import { DRINK, addCup, cupsOf, removeCup } from '../calc.js';
 import { saveProfile, state } from '../data.js';
 import { drinkPicture } from '../food-pictures.js';
-import { busy, field, h, numberInput, openSheet, readNumber, saveFailed, toast } from '../ui.js';
+import { busy, field, h, numberInput, openSheet, readNumber, saveFailed, sectionTitle, toast } from '../ui.js';
 import { openLog } from './log.js';
 
 const WATER = { id: 'water', name: 'מים', calories: 0, protein: 0 };
@@ -31,8 +31,8 @@ export function drinksCard(day, change, draw, loggedEntry) {
   const isInView = (drink, index) => index < 2 || cupsOf(day.food_log, drink.id) > 0;
   const more = drinks.filter((drink, index) => !isInView(drink, index));
   const other = day.food_log.filter((entry) => entry.slot === DRINK.id && !entry.cups);
-  return h('section', { 'aria-label': 'שתייה' },
-    h('h2', {}, 'שתייה'),
+  return h('section', { class: 'card', 'aria-label': 'שתייה' },
+    sectionTitle('glass', 'שתייה'),
     drinks.filter(isInView).map(row), row(WATER),
     other.map(loggedEntry),
     h('details', { class: 'more-drinks', open: isOpen, onToggle: (event) => { isOpen = event.target.open; } }, h('summary', {}, 'עוד משקאות'),

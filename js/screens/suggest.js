@@ -19,8 +19,8 @@ export async function ideasBand(options) {
     console.error(error);
   }
   const image = first && (first.item ? boxPicture(first.item) : mealPicture(first.meal.name));
-  return h('button', { type: 'button', class: 'ideas', onClick: () => openSuggestions(options) },
-    h('span', { class: 'ideas-title' }, 'רעיונות לארוחה'),
+  return h('button', { type: 'button', class: 'card ideas', onClick: () => openSuggestions(options) },
+    h('span', { class: 'ideas-title' }, icon('bulb'), 'רעיונות לארוחה'),
     h('span', { class: 'small' }, 'ממה שיש בבית, לפי הקלוריות שנשארו'),
     h('span', { class: 'ideas-row' },
       image && h('img', { class: 'meal-picture', src: image, alt: '' }),

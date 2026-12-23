@@ -1,9 +1,12 @@
 import { addDays, physioDates, planDays, shortDate, today, weekPhysio, weekStart, weekSummary, weightProgress } from '../calc.js';
 import { currentWeight, saveWeight, state, weights } from '../data.js';
-import { busy, field, h, icon, iconButton, numberInput, readNumber, redraw, saveFailed, screenHead, toast } from '../ui.js';
+import { busy, field, h, icon, iconButton, numberInput, readNumber, redraw, saveFailed, screenHead, sectionTitle, tabs, toast } from '../ui.js';
 import { chart } from '../chart.js';
 import { historyCard } from './history.js';
 import { measurementsCard } from './measurements.js';
+
+const PARTS = [{ id: 'weight', name: 'משקל' }, { id: 'measures', name: 'היקפים' }, { id: 'week', name: 'השבוע' }, { id: 'days', name: 'ימים' }];
+let part = 'weight';
 
 export async function renderProgress() {
   const screen = h('div', { class: 'screen' });
@@ -41,26 +44,36 @@ export async function renderProgress() {
       draw();
     };
 
-    redraw(screen,
-      screenHead('ההתקדמות שלי'),
-      h('section', { class: 'card stack' },
-        h('h2', {}, 'משקל (ק"ג)'),
-        points.length ? chart(points.map((point) => ({ date: point.date, value: point.weight })), { name: 'משקל', unit: 'ק"ג', target: profile.target_weight }) : h('p', {}, 'עוד אין שקילות. השקילה הראשונה תופיע כאן בגרף.'),
-        h('p', {}, lost >= 0 ? `ירדתי ${lost} מתוך ${total} ק"ג` : `${-lost} ק"ג מעל המשקל ההתחלתי`)),
-      trophy(profile),
-      summary(summaryStart, (start) => { summaryStart = start; draw(); }),
-      h('form', { class: 'card stack', onSubmit: save },
-        h('h2', {}, 'שקילה חדשה'),
-        h('div', { class: 'two' }, field('תאריך', date), field('משקל (ק"ג)', weight)),
-        h('small', {}, 'מומלץ פעם בשבוע, ביום שישי בבוקר.'),
-        button),
-      points.length > 0 && h('details', { class: 'card' },
-        h('summary', {}, 'כל השקילות'),
-        h('ul', { class: 'rows' }, points.toReversed().map((point) => h('li', {},
-          h('span', {}, `${shortDate(point.date)}: ${point.weight} ק"ג`),
-          h('button', { type: 'button', class: 'btn text', 'aria-label': `מחיקת השקילה מ-${shortDate(point.date)}`, onClick: () => remove(point) }, 'מחיקה'))))),
-      measurementsCard(draw),
-      historyCard());
+    const target = (iconName, name, value) => h('div', { class: 'card goal' }, icon(iconName), h('span', { class: 'small' }, name), h('strong', {}, value));
+    const parts = {
+      weight: () => [
+        h('div', { class: 'two' },
+          h('div', { class: 'card stat' }, h('span', { class: 'small' }, icon('scale'), 'משקל נוכחי'), h('strong', {}, `${currentWeight()} ק"ג`)),
+          h('div', { class: 'card stat' }, h('span', { class: 'small' }, 'שינוי כולל'), h('strong', {}, lost === 0 ? 'בלי שינוי' : `${Math.abs(lost)} ק"ג ${lost > 0 ? '↓' : '↑'}`))),
+        h('section', { class: 'card stack' },
+          h('h2', { class: 'h3' }, 'משקל (ק"ג)'),
+          points.length ? chart(points.map((point) => ({ date: point.date, value: point.weight })), { name: 'משקל', unit: 'ק"ג', target: profile.target_weight }) : h('p', {}, 'עוד אין שקילות. השקילה הראשונה תופיע כאן בגרף.'),
+          h('p', {}, lost >= 0 ? `ירדתי ${lost} מתוך ${total} ק"ג` : `${-lost} ק"ג מעל המשקל ההתחלתי`)),
+        h('form', { class: 'card stack', onSubmit: save },
+          h('h2', { class: 'h3' }, 'שקילה חדשה'),
+          h('div', { class: 'two' }, field('תאריך', date), field('משקל (ק"ג)', weight)),
+          h('small', {}, 'מומלץ פעם בשבוע, ביום שישי בבוקר.'),
+          button),
+        points.length > 0 && h('details', { class: 'card' },
+          h('summary', {}, 'כל השקילות'),
+          h('ul', { class: 'rows' }, points.toReversed().map((point) => h('li', {},
+            h('span', {}, `${shortDate(point.date)}: ${point.weight} ק"ג`),
+            h('button', { type: 'button', class: 'btn text', 'aria-label': `מחיקת השקילה מ-${shortDate(point.date)}`, onClick: () => remove(point) }, 'מחיקה'))))),
+        sectionTitle('target', 'היעדים שלי'),
+        h('div', { class: 'three' },
+          target('scale', 'משקל יעד', `${profile.target_weight} ק"ג`), target('arm', 'חלבון ביום', `${profile.protein_target} ג׳`), target('flame', 'קלוריות ביום', profile.calorie_target.toLocaleString('he-IL'))),
+        trophy(profile),
+      ],
+      measures: () => [measurementsCard(draw)],
+      week: () => [summary(summaryStart, (start) => { summaryStart = start; draw(); })],
+      days: () => [historyCard()],
+    };
+    redraw(screen, screenHead('ההתקדמות שלי'), tabs('מה להציג', PARTS, part, (id) => { part = id; draw(); }), ...parts[part]());
   };
 
   draw();

@@ -7,10 +7,13 @@ import { PLACES, atHome, groceryName, groupOf, placeOf, removeGrocery, setAtHome
 import { boxPicture } from '../food-pictures.js';
 import { KINDS, STATES, edible, freshness, goodUntil, isFrozen, moveTo, shelf, suggestedKeep } from '../kitchen.js';
 import { busy, field, h, icon, iconButton, numberInput, openSheet, readNumber, redraw, saveFailed, screenHead, toast } from '../ui.js';
-import { cupboardPicture, cupboardShelves, fridgePicture, kitchenPages } from './shelves.js';
-import { openShopping, shoppingNames } from './shopping.js';
+import { foodTabs } from './food-tabs.js';
+import { fridgePicture, kitchenPages, pantryPicture, pantryShelves } from './shelves.js';
 
-export async function renderKitchen() {
+const PAGES = ['kitchen', 'pantry'];
+
+// page: 0 is the fridge with the freezer, 1 is the pantry
+export async function renderKitchen(page) {
   const [shop] = await Promise.all([loadShop(), loadKitchen()]);
   const [cold, dry] = [h('div'), h('div')];
 
@@ -26,34 +29,30 @@ export async function renderKitchen() {
       draw();
     }
   };
-  const note = h('button', { type: 'button', class: 'shopping-note', onClick: () => openShopping({ onClose: draw }) });
-  const drawNote = async () => {
-    try {
-      const names = await shoppingNames();
-      const shown = names.slice(0, 4);
-      redraw(note,
-        h('span', { class: 'grow' }, h('span', { class: 'note-title' }, `רשימת קניות${names.length > 1 ? `, ${names.length} דברים` : names.length ? ', דבר אחד' : ''}`),
-          h('span', { class: 'note-items' }, h('span', {}, shown.join(', ') || 'אין כרגע מה לקנות'), names.length > shown.length && h('span', {}, `ועוד ${names.length - shown.length}`))),
-        icon('cart'));
-    } catch (error) {
-      console.error(error);
-      redraw(note, h('span', { class: 'grow h3' }, 'רשימת קניות'), icon('cart'));
-    }
-  };
   const draw = () => {
     redraw(cold, fridge(shop, change));
-    redraw(dry, cupboard(shop, change));
-    return drawNote();
+    redraw(dry, pantry(shop, change));
   };
+  draw();
 
-  await draw();
+  let shownPage = page;
+  const top = h('div');
+  const { view, goTo } = kitchenPages([cold, dry], (next) => {
+    shownPage = next;
+    // The address follows the swipe, so the same page opens again
+    history.replaceState(null, '', `#${PAGES[next]}`);
+    drawTabs();
+  });
+  const drawTabs = () => redraw(top, foodTabs(PAGES[shownPage], (id) => {
+    if (PAGES.includes(id)) goTo(PAGES.indexOf(id));
+    else location.hash = id;
+  }));
+  drawTabs();
+  // The place can be set only when the page has a width
+  if (page) new ResizeObserver((_, observer) => { if (view.clientWidth) { observer.disconnect(); goTo(page, true); } }).observe(view);
   // The button adds to the page that is shown
-  let shownPage = 0;
-  const add = h('button', { type: 'button', class: 'action', onClick: () => (shownPage ? openGrocery(shop, change) : openForm(null, change, null, () => openGrocery(shop, change))) }, '+ להכניס אוכל');
-  return h('div', { class: 'kitchen' },
-    screenHead('המטבח שלי', { end: add, style: 'teal' }),
-    kitchenPages([cold, dry], (index) => { shownPage = index; }),
-    note);
+  const add = h('button', { type: 'button', class: 'head-button', 'aria-label': 'להכניס אוכל', onClick: () => (shownPage ? openGrocery(shop, change) : openForm(null, change, null, () => openGrocery(shop, change))) }, icon('plus'), 'להכניס');
+  return h('div', { class: 'screen kitchen' }, screenHead('המטבח שלי', add), top, view);
 }
 
 // ---- Times in words ----
@@ -354,7 +353,7 @@ function openGrocery(shop, change) {
 function groceries(shop, change) {
   const names = (place) => atHome(state.profile.kitchen, today()).map((row) => row.name)
     .filter((name) => placeOf(shop, state.profile.kitchen, name) === place).sort((a, b) => a.localeCompare(b, 'he'));
-  const shelves = () => cupboardShelves(names('cupboard'), (name) => groupOf(shop, name));
+  const shelves = () => pantryShelves(names('cupboard'), (name) => groupOf(shop, name));
   const finish = async (name) => {
     const done = await change((kitchen) => setToBuy(kitchen, name));
     if (done) toast(`${name}: ברשימת הקניות ✓`);
@@ -395,7 +394,7 @@ function groceries(shop, change) {
   return { names, shelves, openProduct, openAll };
 }
 
-function cupboard(shop, change) {
+function pantry(shop, change) {
   const { shelves, openProduct, openAll } = groceries(shop, change);
-  return cupboardPicture(shelves(), atHome(state.profile.kitchen, today()).length, openProduct, openAll);
+  return pantryPicture(shelves(), atHome(state.profile.kitchen, today()).length, openProduct, openAll);
 }
