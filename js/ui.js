@@ -22,11 +22,11 @@ export function svg(tag, attributes = {}, ...children) {
 }
 
 const ICONS = {
-  home: 'M3 11.5 12 4l9 7.5M5.5 10v10h13V10M10 20v-6h4v6',
-  menu: 'M7 3v7a2.5 2.5 0 0 0 2.5 2.5V21M4.5 3v5A4 4 0 0 0 9.5 12M12 3v5a4 4 0 0 1-2.5 4M17 21V3c-2 1.5-3 4-3 7 0 2 1 3 3 3',
+  home: 'M4 11 12 4l8 7v9h-5v-6H9v6H4z',
+  menu: 'M7 3v7a2 2 0 0 0 4 0V3M9 12v9M17 21V3c-3 1-4 5-4 9h4',
   dumbbell: 'M3 9.500v5M6 7v10M18 7v10M21 9.500v5M6 12h12',
   chart: 'M4 20h16M6.5 20v-6h3v6M11 20V9h3v11M15.5 20V4h3v16',
-  settings: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 4.800a2.2 2.2 0 1 0 0 4.4 2.2 2.2 0 0 0 0-4.400ZM9 14.800a2.2 2.2 0 1 0 0 4.4 2.2 2.2 0 0 0 0-4.400Z',
+  settings: 'M12 9.400a2.600 2.600 0 1 0 0 5.200 2.600 2.600 0 0 0 0-5.200ZM12 5.800a6.200 6.200 0 1 0 0 12.400 6.200 6.200 0 0 0 0-12.400ZM12 2.800v3M12 18.200v3M2.800 12h3M18.200 12h3M5.500 5.500l2.100 2.100M16.400 16.400l2.100 2.100M18.500 5.500l-2.100 2.100M7.600 16.400l-2.100 2.100',
   write: 'M5 20h14M6 16l1-4 9-9 3 3-9 9-4 1Z',
   camera: 'M3.5 8h4L9 5.500h6L16.5 8h4v11h-17ZM12 10a3.3 3.3 0 1 0 0 6.6 3.3 3.3 0 0 0 0-6.600Z',
   eye: 'M2.5 12S6 6 12 6s9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6ZM12 9.500a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5Z',
@@ -51,6 +51,11 @@ export function icon(name) {
 export const iconButton = (name, label, onClick, props = {}) =>
   h('button', { type: 'button', class: 'icon-btn', 'aria-label': label, title: label, onClick, ...props }, icon(name));
 
+// The top of every screen. It stays in view while scrolling, and has the way to the settings.
+export const screenHead = (title, { start, end, style = '' } = {}) => h('header', { class: `screen-head ${style}` },
+  start, h('h1', {}, title), h('div', { class: 'head-end' }, end,
+    h('a', { class: 'icon-btn', href: '#settings', 'aria-label': 'הגדרות', title: 'הגדרות' }, icon('settings'))));
+
 // Replaces the content and keeps the keyboard focus on the same control
 export function redraw(screen, ...content) {
   const label = screen.contains(document.activeElement) ? document.activeElement.getAttribute('aria-label') : null;
@@ -71,12 +76,6 @@ export const numberInput = (value, props = {}) =>
 export function readNumber(input) {
   if (input.validity.badInput) return NaN;
   return input.value.trim() === '' ? null : Number(input.value);
-}
-
-export function progressBar(percent, over, label) {
-  const fill = h('span', { class: over ? 'fill over' : 'fill' });
-  fill.style.width = `${percent}%`;
-  return h('div', { class: 'bar', role: 'progressbar', 'aria-label': label, 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': String(percent) }, fill);
 }
 
 export const checkbox = (label, checked, onChange, props = {}) =>

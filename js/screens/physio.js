@@ -22,7 +22,7 @@ export function physioCard(day, change, draw) {
   const isStarted = Object.values(day.physio).some((exercise) => exercise.done);
   if (!dates.includes(day.date) && !isStarted && madeUpOn !== day.date) {
     const isMissed = dates.filter((date) => date < day.date).length > count;
-    return isMissed && !locked && h('button', { type: 'button', class: 'btn text', onClick: () => { madeUpOn = day.date; draw(); } }, 'להשלים פיזיותרפיה שלא עשיתי');
+    return isMissed && !locked && h('div', {}, h('button', { type: 'button', class: 'btn text', onClick: () => { madeUpOn = day.date; draw(); } }, 'להשלים פיזיותרפיה שלא עשיתי'));
   }
   return h('section', { class: 'card stack' },
     h('h2', {}, 'פיזיותרפיה'),

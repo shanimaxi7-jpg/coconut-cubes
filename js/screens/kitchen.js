@@ -6,13 +6,13 @@ import { eatPortion, loadKitchen, loadShop, state, updateKitchen } from '../data
 import { atHome, groceryName, groupOf, removeGrocery, setAtHome, setToBuy } from '../groceries.js';
 import { boxPicture } from '../food-pictures.js';
 import { KINDS, STATES, edible, freshness, goodUntil, isFrozen, moveTo, shelf, suggestedKeep } from '../kitchen.js';
-import { busy, field, h, icon, iconButton, numberInput, openSheet, readNumber, redraw, saveFailed, toast } from '../ui.js';
+import { busy, field, h, icon, iconButton, numberInput, openSheet, readNumber, redraw, saveFailed, screenHead, toast } from '../ui.js';
 import { cupboardPicture, cupboardShelves, fridgePicture, kitchenPages } from './shelves.js';
-import { openShopping } from './shopping.js';
+import { openShopping, shoppingNames } from './shopping.js';
 
 export async function renderKitchen() {
   const [shop] = await Promise.all([loadShop(), loadKitchen()]);
-  const [cold, dry] = [h('div', { class: 'stack' }), h('div', { class: 'stack' })];
+  const [cold, dry] = [h('div'), h('div')];
 
   const change = async (mutate) => {
     try {
@@ -26,18 +26,34 @@ export async function renderKitchen() {
       draw();
     }
   };
+  const note = h('button', { type: 'button', class: 'shopping-note', onClick: () => openShopping({ onClose: draw }) });
+  const drawNote = async () => {
+    try {
+      const names = await shoppingNames();
+      const shown = names.slice(0, 4);
+      redraw(note,
+        h('span', { class: 'grow' }, h('span', { class: 'h3' }, `רשימת קניות${names.length > 1 ? `, ${names.length} דברים` : names.length ? ', דבר אחד' : ''}`),
+          h('span', { class: 'note-items' }, h('span', {}, shown.join(', ') || 'אין כרגע מה לקנות'), names.length > shown.length && h('span', {}, `ועוד ${names.length - shown.length}`))),
+        icon('cart'));
+    } catch (error) {
+      console.error(error);
+      redraw(note, h('span', { class: 'grow h3' }, 'רשימת קניות'), icon('cart'));
+    }
+  };
   const draw = () => {
-    redraw(cold,
-      h('button', { type: 'button', class: 'btn', onClick: () => openForm(null, change) }, '+ להכניס למקרר או למקפיא'),
-      fridge(state.profile.kitchen.items, change));
-    redraw(dry, ...cupboard(shop, change));
+    redraw(cold, fridge(state.profile.kitchen.items, change));
+    redraw(dry, cupboard(shop, change));
+    return drawNote();
   };
 
-  draw();
-  return h('div', { class: 'stack' },
-    h('h1', { class: 'center' }, 'המטבח שלי'),
-    h('button', { type: 'button', class: 'card row-link', onClick: () => openShopping({ onClose: draw }) }, icon('cart'), h('h2', { class: 'h3' }, 'רשימת קניות'), icon('chevron')),
-    kitchenPages([cold, dry]));
+  await draw();
+  // The button adds to the page that is shown
+  let shownPage = 0;
+  const add = h('button', { type: 'button', class: 'action', onClick: () => (shownPage ? openGrocery(shop, change) : openForm(null, change)) }, '+ להכניס אוכל');
+  return h('div', { class: 'kitchen' },
+    screenHead('המטבח שלי', { end: add, style: 'teal' }),
+    kitchenPages([cold, dry], (index) => { shownPage = index; }),
+    note);
 }
 
 // ---- Times in words ----
@@ -94,14 +110,14 @@ function shortUntil(item, now = new Date()) {
 }
 
 function box(item, change) {
-  const portions = item.portions > 0 && (item.portions === 1 ? 'מנה' : `${item.portions} מנות`);
   return h('button', {
     type: 'button', class: `food-box ${freshness(item)}`,
     'aria-label': [item.name, item.portions > 0 && portionsText(item), untilText(item)].filter(Boolean).join('. '),
     onClick: () => openItem(item, change),
   },
   h('img', { src: boxPicture(item), alt: '' }),
-  h('span', { class: 'food-label' }, h('span', { class: 'food-name' }, item.name), h('small', {}, [portions, shortUntil(item)].filter(Boolean).join(' · '))));
+  h('span', { class: 'food-label' }, h('span', { class: 'food-name' }, item.name), h('small', {}, shortUntil(item))),
+  item.portions > 0 && h('span', { class: 'food-count' }, `×${item.portions}`));
 }
 
 function openItem(item, change) {
@@ -317,17 +333,24 @@ function openForm(item, change, message = null) {
 
 // ---- Groceries at home ----
 
-function cupboard(shop, change) {
-  const names = () => atHome(state.profile.kitchen, today()).map((row) => row.name).sort((a, b) => a.localeCompare(b, 'he'));
-  const shelves = () => cupboardShelves(names(), (name) => groupOf(shop, name));
+// It stays open, because there is often more than one thing to add
+function openGrocery(shop, change) {
   const input = h('input', { type: 'text', required: true, maxlength: '60', placeholder: 'למשל: מלח' });
   const button = h('button', { type: 'submit', class: 'btn' }, 'הוספה');
   const add = (event) => {
     event.preventDefault();
     const name = groceryName(shop, input.value);
-    if (name) busy(button, () => change((kitchen) => setAtHome(kitchen, shop, name, today())));
+    if (!name) return;
+    busy(button, async () => {
+      if (await change((kitchen) => setAtHome(kitchen, shop, name, today()))) { input.value = ''; toast(`${name}: בארון ✓`); }
+    });
   };
+  openSheet('מה יש בבית?', h('form', { class: 'add-line', onSubmit: add }, field('יש לי בבית גם', input), button));
+}
 
+function cupboard(shop, change) {
+  const names = () => atHome(state.profile.kitchen, today()).map((row) => row.name).sort((a, b) => a.localeCompare(b, 'he'));
+  const shelves = () => cupboardShelves(names(), (name) => groupOf(shop, name));
   const finish = async (name) => {
     const done = await change((kitchen) => setToBuy(kitchen, name));
     if (done) toast(`${name}: ברשימת הקניות ✓`);
@@ -358,10 +381,5 @@ function cupboard(shop, change) {
     openSheet('יש לי בבית', list);
   };
 
-  const count = names().length;
-  return [
-    h('form', { class: 'add-line', onSubmit: add }, field('יש לי בבית גם', input), button),
-    h('button', { type: 'button', class: 'btn text', disabled: !count, onClick: openAll }, count ? `כל מה שיש בבית (${count})` : 'עוד לא רשום מה יש בבית'),
-    cupboardPicture(shelves(), openProduct, openAll),
-  ];
+  return cupboardPicture(shelves(), openProduct, openAll);
 }

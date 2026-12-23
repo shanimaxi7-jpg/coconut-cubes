@@ -4,7 +4,7 @@ import { addMeal, getDay, photoUrl, removeFile, setMeal, setWorkout, updateDay, 
 import { askAi, shrinkPhoto } from '../ai.js';
 import { nutrition, recipe } from '../meal-view.js';
 import { MAX_SECONDS, canRecord, startRecording } from '../voice.js';
-import { busy, h, icon, iconButton, saveFailed, toast } from '../ui.js';
+import { busy, h, icon, iconButton, saveFailed, screenHead, toast } from '../ui.js';
 import { exerciseNumbers } from './workouts.js';
 
 const slotName = (id) => SLOTS.find((slot) => slot.id === id).name;
@@ -239,7 +239,7 @@ export async function renderChat() {
   await draw();
   if ((await getDay(date)).chat.length) scrollDown();
   return h('div', { class: 'chat' },
-    h('h1', { class: 'center' }, 'צ׳אט'),
+    screenHead('צ׳אט'),
     list,
     h('form', { class: 'composer', onSubmit: submit }, photoBox,
       h('div', { class: 'composer-row' }, sendButton, input, clock, micButton, iconButton('camera', 'צירוף תמונה', () => picker.click()), picker)));

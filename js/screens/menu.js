@@ -3,8 +3,9 @@ import { addMeal, getDay, setMeal, state } from '../data.js';
 import { atHome } from '../groceries.js';
 import { freshness } from '../kitchen.js';
 import { askAi } from '../ai.js';
+import { mealPicture } from '../food-pictures.js';
 import { nutrition, recipe } from '../meal-view.js';
-import { busy, field, h, icon, openSheet, redraw, saveFailed, toast, weekPicker } from '../ui.js';
+import { busy, field, h, icon, openSheet, redraw, saveFailed, screenHead, toast, weekPicker } from '../ui.js';
 import { openShopping } from './shopping.js';
 import { keepDraft } from '../update.js';
 
@@ -24,7 +25,7 @@ export async function renderMenu() {
   const start = weekStart(now);
   if (!selected || selected < start || selected > addDays(start, 13)) selected = now;
   filterList ??= await fetch('data/filters.json').then((response) => response.json());
-  const screen = h('div', { class: 'stack' });
+  const screen = h('div', { class: 'screen' });
 
   const draw = async () => {
     const date = selected;
@@ -38,18 +39,18 @@ export async function renderMenu() {
     const weekButton = (weekDate, name) => pill(name, shownWeek === weekDate, () => pick(weekDate === start ? now : weekDate));
 
     redraw(screen,
-      h('h1', { class: 'center' }, 'תפריט'),
-      h('div', { class: 'pills', role: 'group', 'aria-label': 'בחירת שבוע' }, weekButton(start, 'השבוע'), weekButton(addDays(start, 7), 'השבוע הבא')),
-      weekPicker(dates, date, DAY_LETTERS, DAY_NAMES, pick),
-      h('div', {}, h('h2', {}, `יום ${DAY_NAMES[weekday(date)]}, ${shortDate(date)}`),
-        meals.length > 0 && h('p', {}, nutrition(sumItems(meals.map(({ meal }) => meal))))),
-      date >= now && meals.length > 0 && filterPills(draw),
-      ...(meals.length
+      screenHead('תפריט'),
+      h('div', { class: 'stack' },
+        h('div', { class: 'pills', role: 'group', 'aria-label': 'בחירת שבוע' }, weekButton(start, 'השבוע'), weekButton(addDays(start, 7), 'השבוע הבא')),
+        weekPicker(dates, date, DAY_LETTERS, DAY_NAMES, pick),
+        h('div', {}, h('h2', {}, `יום ${DAY_NAMES[weekday(date)]}, ${shortDate(date)}`),
+          meals.length > 0 && h('p', {}, nutrition(sumItems(meals.map(({ meal }) => meal))))),
+        date >= now && meals.length > 0 && filterPills(draw)),
+      h('section', { class: 'meals' }, meals.length
         ? meals.map(({ slot, meal }) => mealCard(day, slot, meal, date >= now && cooking(slot.id), date >= now, draw))
-        : [h('p', { class: 'card' }, 'אין תפריט ליום הזה.')]),
+        : h('p', {}, 'אין תפריט ליום הזה.')),
       date >= now && homeCard(date, draw),
-      h('button', { type: 'button', class: 'card row-link', onClick: () => openShopping() }, icon('cart'), h('h2', { class: 'h3' }, 'רשימת קניות'), icon('chevron')),
-      h('a', { class: 'card row-link', href: '#kitchen' }, icon('fridge'), h('h2', { class: 'h3' }, 'המטבח שלי'), icon('chevron')));
+      h('button', { type: 'button', class: 'row-link', onClick: () => openShopping() }, icon('cart'), h('h2', { class: 'h3' }, 'רשימת קניות'), icon('chevron')));
   };
 
   await draw();
@@ -74,15 +75,17 @@ function filterPills(draw) {
 function mealCard(day, slot, meal, cooking, canChange, draw) {
   const replaced = isReplaced(day.food_log, slot.id);
   const eaten = replaced || day.food_log.some((entry) => entry.slot === slot.id && entry.source === 'menu');
-  return h('article', { class: 'card meal meal-row' },
-    h('button', { type: 'button', class: 'meal-name', 'aria-label': `${slot.name}: ${meal.name}. הוראות הכנה`, onClick: () => openMeal(meal.id) },
-      h('h3', {}, slot.name), h('span', {}, meal.name), h('small', {}, nutrition(meal)), cooking && h('small', {}, h('span', { class: 'tag' }, cooking))),
+  const image = mealPicture(meal.name);
+  return h('article', { class: 'meal meal-row' },
+    h('button', { type: 'button', class: 'meal-name with-picture', 'aria-label': `${slot.name}: ${meal.name}. הוראות הכנה`, onClick: () => openMeal(meal.id) },
+      image && h('img', { class: 'meal-picture', src: image, alt: '' }),
+      h('span', { class: 'grow' }, h('h3', {}, slot.name), h('span', {}, meal.name), h('small', {}, nutrition(meal)), cooking && h('small', {}, h('span', { class: 'tag' }, cooking)))),
     canChange && (eaten ? h('span', { class: 'done small' }, isSkipped(day.food_log, slot.id) ? 'לא אכלתי' : replaced ? '✓ תועד אוכל אחר' : '✓ נאכל') : swapButton(day.date, slot, meal, filters, draw)));
 }
 
 // Also used in "My day", without the filters, because they are not shown there
 export function swapButton(date, slot, meal, chosenFilters, draw) {
-  const button = h('button', { type: 'button', class: 'swap', 'aria-label': `החליפי, ${slot.name}`, onClick: () => busy(button, async () => {
+  const button = h('button', { type: 'button', class: 'action', 'aria-label': `להחליף, ${slot.name}`, onClick: () => busy(button, async () => {
     try {
       const week = Array.from({ length: 7 }, (_, index) => addDays(weekStart(date), index));
       const menus = await Promise.all(week.map((other) => getDay(other)));
@@ -93,7 +96,7 @@ export function swapButton(date, slot, meal, chosenFilters, draw) {
       console.error(error);
       toast('לא הצלחתי לטעון את הארוחות. בדקי את החיבור לאינטרנט ונסי שוב.', true);
     }
-  }) }, icon('swap'), 'החליפי');
+  }) }, 'להחליף');
   return button;
 }
 

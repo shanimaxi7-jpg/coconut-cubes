@@ -1,6 +1,6 @@
 import { DAY_LETTERS, DAY_NAMES, activitiesOn, addDays, didSomething, lastPerformance, planDays, plannedMinutes, shortDate, today, weekStart, weekday, walkMinutesLeft } from '../calc.js';
 import { getDay, moveExercises, state, swapWorkouts, updateDay } from '../data.js';
-import { busy, checkbox, field, h, icon, numberInput, openSheet, readNumber, redraw, saveFailed, toast, weekPicker } from '../ui.js';
+import { busy, checkbox, field, h, icon, numberInput, openSheet, readNumber, redraw, saveFailed, screenHead, toast, weekPicker } from '../ui.js';
 import { physioCard } from './physio.js';
 
 let selected = null;
@@ -9,7 +9,7 @@ export async function renderWorkouts() {
   const now = today();
   const start = weekStart(now);
   if (!selected || selected < start || selected > addDays(start, 6)) selected = now;
-  const screen = h('div', { class: 'stack' });
+  const screen = h('div', { class: 'screen' });
 
   const draw = async () => {
     const date = selected;
@@ -27,15 +27,15 @@ export async function renderWorkouts() {
         await draw();
       }
     };
+    const buttons = [date <= now && moveButton(day, draw), date >= now && !didSomething(day.workout) && swapButton(day, draw)].filter(Boolean);
     redraw(screen,
-      h('h1', { class: 'center' }, 'אימונים'),
-      weekPicker(planDays(start, state.profile.start_date), date, DAY_LETTERS, DAY_NAMES, (next) => { selected = next; draw(); }),
-      h('h2', {}, `יום ${DAY_NAMES[weekday(date)]}, ${shortDate(date)}`),
+      screenHead('אימונים'),
+      h('div', { class: 'stack' }, weekPicker(planDays(start, state.profile.start_date), date, DAY_LETTERS, DAY_NAMES, (next) => { selected = next; draw(); }),
+        h('h2', {}, `יום ${DAY_NAMES[weekday(date)]}, ${shortDate(date)}`)),
       h('section', { class: 'card stack' }, workoutBody(day, change, { full: true, locked: date > now })),
       activitiesCard(day, change, date > now),
       date <= now && makeupCard(day, change),
-      date <= now && moveButton(day, draw),
-      date >= now && !didSomething(day.workout) && swapButton(day, draw),
+      buttons.length > 0 && h('div', { class: 'stack' }, buttons),
       physioCard(day, change, draw));
   };
 
@@ -72,7 +72,7 @@ export function workoutBody(day, change, { full = false, locked = false } = {}) 
 export function activitiesCard(day, change, locked = false) {
   const list = activitiesOn(state.profile.workout_plan, day.date);
   if (!list.length) return null;
-  return h('section', { class: 'card stack' }, h('h2', { class: 'h3' }, 'בנוסף לאימון'), list.map(({ id, name, optional }) => {
+  return h('section', { class: 'card stack' }, h('h2', {}, 'בנוסף לאימון'), list.map(({ id, name, optional }) => {
     const { minutes = null, done = false } = day.activities[id] ?? {};
     return timedRow({
       name, note: [optional && 'רשות', minutes && `${minutes} דקות`].filter(Boolean).join(' · '), minutes, done, locked,
@@ -201,7 +201,7 @@ export function makeupCard(day, change) {
     });
   };
   return h('section', { class: 'card stack small-gap' },
-    h('h2', { class: 'h3' }, 'השלמת הליכה'),
+    h('h2', {}, 'השלמת הליכה'),
     h('p', {}, left ? `נשארו ${minutesText(left)} להשלים השבוע.` : 'הכול הושלם השבוע ✓'),
     h('form', { class: 'add-line', onSubmit: save }, field('השלמתי, מעבר להליכה של היום (דקות)', input), button),
     left > 0 && h('small', {}, 'אפשר גם להאריך הליכה אחרת. ביום ראשון מתחילים מחדש.'));

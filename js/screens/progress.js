@@ -1,12 +1,12 @@
 import { addDays, physioDates, planDays, shortDate, today, weekPhysio, weekStart, weekSummary, weightProgress } from '../calc.js';
 import { currentWeight, saveWeight, state, weights } from '../data.js';
-import { busy, field, h, icon, iconButton, numberInput, readNumber, redraw, saveFailed, toast } from '../ui.js';
+import { busy, field, h, icon, iconButton, numberInput, readNumber, redraw, saveFailed, screenHead, toast } from '../ui.js';
 import { chart } from '../chart.js';
 import { historyCard } from './history.js';
 import { measurementsCard } from './measurements.js';
 
 export async function renderProgress() {
-  const screen = h('div', { class: 'stack' });
+  const screen = h('div', { class: 'screen' });
   let summaryStart = weekStart(today());
 
   const draw = () => {
@@ -42,7 +42,7 @@ export async function renderProgress() {
     };
 
     redraw(screen,
-      h('h1', { class: 'center' }, 'ההתקדמות שלי'),
+      screenHead('ההתקדמות שלי'),
       h('section', { class: 'card stack' },
         h('h2', {}, 'משקל (ק"ג)'),
         points.length ? chart(points.map((point) => ({ date: point.date, value: point.weight })), { name: 'משקל', unit: 'ק"ג', target: profile.target_weight }) : h('p', {}, 'עוד אין שקילות. השקילה הראשונה תופיע כאן בגרף.'),

@@ -27,7 +27,7 @@ let shown = null;
 export function finishCard(day, draw) {
   const result = resultOf(day);
   const isDone = result.success && day.celebrated_at;
-  const button = h('button', { type: 'button', class: 'btn second', onClick: () => busy(button, async () => {
+  const button = h('button', { type: 'button', class: 'btn big', onClick: () => busy(button, async () => {
     shown = day.date;
     if (result.success) {
       try {
@@ -42,7 +42,7 @@ export function finishCard(day, draw) {
     }
     await draw();
   }) }, 'סיימתי את היום');
-  return h('section', { class: 'card stack small-gap', 'aria-live': 'polite' },
+  return h('section', { class: 'stack small-gap', 'aria-live': 'polite' },
     isDone ? h('p', { class: 'done' }, '✓ סיימת את היום, ועמדת ביעד') : [shown === day.date && h('p', {}, resultText(result)), button]);
 }
 

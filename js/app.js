@@ -18,15 +18,15 @@ import { renderChat } from './screens/chat.js';
 const SCREENS = [
   { id: 'today', name: 'היום שלי', icon: 'home', render: renderToday },
   { id: 'menu', name: 'תפריט', icon: 'menu', render: renderMenu },
+  { id: 'kitchen', name: 'המטבח', icon: 'fridge', render: renderKitchen },
   { id: 'workouts', name: 'אימונים', icon: 'dumbbell', render: renderWorkouts },
-  { id: 'progress', name: 'ההתקדמות שלי', icon: 'chart', render: renderProgress },
-  { id: 'settings', name: 'הגדרות', icon: 'settings', render: renderSettings },
+  { id: 'progress', name: 'התקדמות', icon: 'chart', render: renderProgress },
 ];
 
 // The chat opens from its own round button and not from the bar
 const CHAT = { id: 'chat', render: renderChat };
-// The kitchen opens from "My day" and from the menu
-const KITCHEN = { id: 'kitchen', parent: 'menu', render: renderKitchen };
+// The settings open from the top of every screen
+const SETTINGS = { id: 'settings', render: renderSettings };
 
 const root = document.getElementById('screen');
 const nav = document.getElementById('nav');
@@ -44,6 +44,7 @@ function showNav(activeId) {
   nav.hidden = !activeId;
   chatLink.hidden = !activeId || activeId === CHAT.id;
   document.body.classList.toggle('with-nav', Boolean(activeId));
+  document.body.classList.toggle('in-kitchen', activeId === 'kitchen');
   nav.replaceChildren(...SCREENS.map((screen) =>
     h('a', { href: `#${screen.id}`, 'aria-current': screen.id === activeId ? 'page' : null }, icon(screen.icon), h('span', {}, screen.name))));
 }
@@ -56,8 +57,8 @@ async function showScreen({ moveFocus = false } = {}) {
     show(renderFirstWeight(() => { location.hash = 'today'; showScreen(); }));
     return;
   }
-  const screen = [...SCREENS, CHAT, KITCHEN].find((item) => `#${item.id}` === location.hash) ?? SCREENS[0];
-  showNav(screen.parent ?? screen.id);
+  const screen = [...SCREENS, CHAT, SETTINGS].find((item) => `#${item.id}` === location.hash) ?? SCREENS[0];
+  showNav(screen.id);
   try {
     await ensureWeeks();
     const content = await screen.render();

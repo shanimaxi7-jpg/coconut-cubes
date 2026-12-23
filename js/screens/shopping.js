@@ -4,6 +4,12 @@ import { comingMenus, loadKitchen, loadShop, state, updateKitchen } from '../dat
 import { byGroup, groceryBefore, groceryName, removeGrocery, restoreGrocery, setAtHome, setToBuy, shoppingList } from '../groceries.js';
 import { busy, checkbox, field, h, iconButton, openSheet, redraw, saveFailed } from '../ui.js';
 
+// For the note on the kitchen screen
+export async function shoppingNames() {
+  const [shop, menus] = await Promise.all([loadShop(), comingMenus(), loadKitchen()]);
+  return shoppingList(menus, state.meals, shop, state.profile.kitchen, today()).lines.map(({ name }) => name);
+}
+
 export async function openShopping({ onClose } = {}) {
   const now = today();
   const body = h('div', { class: 'stack' }, h('p', { role: 'status' }, 'טוען...'));

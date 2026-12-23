@@ -1,17 +1,37 @@
-// "What should I eat now?": a few options at a time, and choosing one adds it to the day
+// Ideas for a meal: a few options at a time, and choosing one adds it to the day
 import { addEntry } from '../calc.js';
 import { eatPortion, loadKitchen, loadShop, state, updateDay, updateKitchen } from '../data.js';
 import { nutrition, recipe } from '../meal-view.js';
 import { setToBuy } from '../groceries.js';
+import { boxPicture, mealPicture } from '../food-pictures.js';
 import { suggestNow } from '../suggest.js';
-import { busy, h, openSheet, redraw, saveFailed, toast } from '../ui.js';
+import { busy, h, icon, openSheet, redraw, saveFailed, toast } from '../ui.js';
 import { portionsText, untilText } from './kitchen.js';
 
 const PAGE = 3;
 
+// The band in "My day", with the first idea from what is at home
+export async function ideasBand(options) {
+  let first = null;
+  try {
+    first = suggestNow({ ...options, shop: await loadShop(), meals: state.meals, kitchen: state.profile.kitchen }).home[0];
+  } catch (error) {
+    console.error(error);
+  }
+  const image = first && (first.item ? boxPicture(first.item) : mealPicture(first.meal.name));
+  return h('button', { type: 'button', class: 'ideas', onClick: () => openSuggestions(options) },
+    h('span', { class: 'ideas-title' }, 'רעיונות לארוחה'),
+    h('span', { class: 'small' }, 'ממה שיש בבית, לפי הקלוריות שנשארו'),
+    h('span', { class: 'ideas-row' },
+      image && h('img', { class: 'meal-picture', src: image, alt: '' }),
+      h('span', { class: 'grow' }, first && [h('span', { class: 'strong' }, `למשל: ${(first.item ?? first.meal).name}`),
+        h('small', {}, first.item ? `${portionsText(first.item)} · ${untilText(first.item)}` : nutrition(first.meal))]),
+      h('span', { class: 'round' }, icon('chevron'))));
+}
+
 export async function openSuggestions({ day, left, ready, onSaved }) {
   const body = h('div', { class: 'stack' }, h('p', { role: 'status' }, 'רגע, בודק מה יש...'));
-  const dialog = openSheet('מה כדאי לאכול עכשיו?', body);
+  const dialog = openSheet('רעיונות לארוחה', body);
 
   const save = async (name, action) => {
     try {

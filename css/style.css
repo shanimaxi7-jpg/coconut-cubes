@@ -1,8 +1,6 @@
 /* Fonts are served from the site itself, so no outside request is needed */
-@font-face { font-family: Rubik; src: url(../fonts/rubik-hebrew.woff2) format("woff2"); font-weight: 300 900; font-display: swap; unicode-range: U+0307-0308, U+0590-05FF, U+200C-2010, U+20AA, U+25CC, U+FB1D-FB4F; }
-@font-face { font-family: Rubik; src: url(../fonts/rubik-latin.woff2) format("woff2"); font-weight: 300 900; font-display: swap; unicode-range: U+0000-00FF, U+2000-200B, U+2011-206F, U+2212; }
-@font-face { font-family: Heebo; src: url(../fonts/heebo-hebrew.woff2) format("woff2"); font-weight: 100 900; font-display: swap; unicode-range: U+0307-0308, U+0590-05FF, U+200C-2010, U+20AA, U+25CC, U+FB1D-FB4F; }
-@font-face { font-family: Heebo; src: url(../fonts/heebo-latin.woff2) format("woff2"); font-weight: 100 900; font-display: swap; unicode-range: U+0000-00FF, U+2000-200B, U+2011-206F, U+2212; }
+@font-face { font-family: Assistant; src: url(../fonts/assistant-hebrew-wght-normal.woff2) format("woff2"); font-weight: 200 800; font-display: swap; unicode-range: U+0307-0308, U+0590-05FF, U+200C-2010, U+20AA, U+25CC, U+FB1D-FB4F; }
+@font-face { font-family: Assistant; src: url(../fonts/assistant-latin-wght-normal.woff2) format("woff2"); font-weight: 200 800; font-display: swap; unicode-range: U+0000-00FF, U+2000-200B, U+2011-206F, U+2212; }
 @font-face { font-family: "Suez One"; src: url(../fonts/suez-one-hebrew-400-normal.woff2) format("woff2"); font-display: swap; unicode-range: U+0307-0308, U+0590-05FF, U+200C-2010, U+20AA, U+25CC, U+FB1D-FB4F; }
 @font-face { font-family: "Suez One"; src: url(../fonts/suez-one-latin-400-normal.woff2) format("woff2"); font-display: swap; unicode-range: U+0000-00FF, U+2000-200B, U+2011-206F, U+2212; }
 
@@ -16,7 +14,10 @@
   --green: #4F7A1E;
   --red: #B3261E;
   --line: #DFC6A5;
-  --shadow: 0 4px 14px rgb(74 37 17 / 8%);
+  --frame: 3px solid var(--brown);
+  --title: "Suez One", Georgia, serif;
+  --text: Assistant, Arial, sans-serif;
+  --nav: calc(76px + env(safe-area-inset-bottom));
 }
 
 * { box-sizing: border-box; }
@@ -25,32 +26,53 @@ body {
   margin: 0;
   background: var(--sand);
   color: var(--brown);
-  font: 400 16px/1.5 Heebo, Arial, sans-serif;
+  font: 600 16px/1.4 var(--text);
   min-height: 100dvh;
 }
 h1, h2, h3, p { margin: 0; }
-h1 { font: 700 32px/1.2 Rubik, Arial, sans-serif; }
-h2 { font: 700 24px/1.25 Rubik, Arial, sans-serif; }
-h3 { font: 500 18px/1.3 Rubik, Arial, sans-serif; }
-small, .small { font-size: 13px; }
+h1, h2, h3, .h3 { font-family: var(--title); font-weight: 400; }
+h1 { font-size: 28px; line-height: 1.2; }
+h2 { font-size: 24px; line-height: 1.25; }
+h3, .h3 { font-size: 20px; line-height: 1.25; }
+strong { font-weight: 800; }
+small, .small { font-size: 14px; }
 :focus-visible { outline: 3px solid var(--teal); outline-offset: 2px; }
 [hidden] { display: none !important; }
 
-.page { max-width: 480px; margin: 0 auto; padding: 24px 16px; }
-.card { background: var(--cream); border: 1px solid var(--line); border-radius: 18px; box-shadow: var(--shadow); padding: 16px; }
+:root { --edge: 20px; }
+@media (max-width: 350px) { :root { --edge: 14px; } }
+.page { max-width: 480px; min-height: 100dvh; margin: 0 auto; background: var(--cream); }
+/* A box of its own is used only outside the bands: at the login, in the chat and in messages */
+:where(.card) { background: var(--cream); border: var(--frame); border-radius: 14px; padding: 16px; }
 .brand { margin-bottom: 24px; text-align: center; }
-.logo { display: block; width: min(220px, 60%); height: auto; margin: 0 auto 12px; }
-.title { display: flex; align-items: center; justify-content: center; gap: 12px; }
-.with-nav .page { padding-bottom: calc(160px + env(safe-area-inset-bottom)); }
+.logo { display: block; width: min(260px, 70%); height: auto; margin: 0 auto 12px; }
+.with-nav .page { padding-bottom: calc(var(--nav) + 84px); }
+.page > .card { margin: 20px var(--edge); }
+@media (min-width: 481px) { .with-nav .page { box-shadow: 0 0 0 3px var(--brown); } }
+
+/* ---- Bands: every part of a screen has the full width, with a brown line under it ---- */
+:where(.screen, .bands) > :where(*) { display: block; width: 100%; padding: 16px var(--edge) 20px; border: 0; border-bottom: var(--frame); border-radius: 0; background: var(--cream); color: inherit; text-decoration: none; }
+:where(.screen, .bands) > :where(:nth-child(even)) { background: var(--sand); }
+.screen > .bands { padding: 0; border: 0; }
+.screen > .stack, .bands > .stack { display: grid; }
+
 /* The title stays at the top. On the iPhone this also gives the clock and the battery a solid
    background: Safari colours that area only when a fixed or sticky element touches the top. */
-html:has(.with-nav) { scroll-padding-top: calc(88px + env(safe-area-inset-top)); }
-.with-nav .page > :not(.card) { display: flex; flex-direction: column; gap: 16px; }
-.with-nav .page > :not(.card) > :first-child { position: sticky; top: 0; z-index: 1; margin: -24px -16px 0; padding: calc(12px + env(safe-area-inset-top)) 16px 10px; background: var(--sand); }
+html:has(.with-nav) { scroll-padding-top: calc(72px + env(safe-area-inset-top)); }
+.screen-head.screen-head { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 10px; min-height: calc(60px + env(safe-area-inset-top)); padding: calc(6px + env(safe-area-inset-top)) var(--edge) 6px; border-bottom: var(--frame); background: var(--sand); }
+.screen-head h1 { white-space: nowrap; }
+.screen-head.teal { background: var(--teal); color: #fff; }
+.screen-head.teal .icon-btn { color: #fff; }
+.screen-head.teal :focus-visible { outline-color: #fff; }
+.head-end { display: flex; align-items: center; gap: 4px; margin-inline: auto -8px; }
+.head-date { font-size: 15px; text-align: end; }
+.portrait { position: relative; flex: none; width: 46px; height: 46px; overflow: hidden; border: 2px solid var(--brown); border-radius: 50%; background: var(--mint); }
+.portrait img { position: absolute; top: 1px; left: -13px; width: 64px; height: 79px; }
+@media (max-width: 350px) { .screen-head h1 { font-size: 23px; } .head-date { font-size: 13px; } .page .numbers { gap: 4px; font-size: 14px; } .page .calories { gap: 6px; } .page .big-number { font-size: 48px; } }
 #screen:focus { outline: none; }
 
 /* ---- Layout ---- */
-.stack { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); }
+.stack { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); }
 .small-gap { gap: 8px; }
 .two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .three { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; align-items: end; }
@@ -58,26 +80,28 @@ html:has(.with-nav) { scroll-padding-top: calc(88px + env(safe-area-inset-top));
 .center { text-align: center; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .icon { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
-.h3 { font: 500 18px/1.3 Rubik, Arial, sans-serif; }
-.login { padding-top: 3vh; }
+.login { padding: 4vh 20px 24px; }
+/* The background of the logo */
+.page:has(.login) { background: #FEEFDD; }
 
 /* ---- Buttons ---- */
 button { font: inherit; color: inherit; cursor: pointer; }
 button:disabled { cursor: default; opacity: .6; }
-.btn { min-height: 48px; padding: 10px 16px; border: 1px solid transparent; border-radius: 12px; background: var(--teal); color: #fff; font: 500 16px/1.3 Rubik, Arial, sans-serif; width: 100%; }
+.btn { min-height: 48px; padding: 10px 16px; border: 2px solid transparent; border-radius: 13px; background: var(--teal); color: #fff; font: 700 17px/1.3 var(--text); width: 100%; }
+.btn.big { min-height: 54px; border: 2.5px solid var(--brown); border-radius: 14px; font: 400 20px/1.2 var(--title); }
 .btn.second { background: var(--mint); color: var(--brown); }
-.btn.cancel { background: var(--cream); border-color: var(--line); color: var(--red); }
-.btn.text { background: none; color: var(--teal); width: auto; justify-self: start; min-height: 44px; padding: 8px; text-decoration: underline; }
+.btn.cancel { background: var(--cream); border-color: var(--sand); color: var(--red); }
+.btn.text { background: none; color: inherit; width: auto; justify-self: start; min-height: 44px; padding: 8px 0; text-align: start; text-decoration: underline; text-underline-offset: 3px; }
 .icon-btn { display: grid; place-items: center; width: 44px; height: 44px; border: 0; border-radius: 12px; background: none; color: var(--brown); flex: none; }
 .pills { display: flex; flex-wrap: wrap; gap: 8px; }
-.pill { min-height: 44px; padding: 8px 16px; border: 1px solid var(--line); border-radius: 22px; background: var(--cream); }
-.pill[aria-pressed="true"], .week button[aria-pressed="true"] { background: var(--teal); border-color: var(--teal); color: #fff; }
+.pill, .week button { min-height: 44px; padding: 8px 14px; border: 2px solid var(--line); border-radius: 13px; background: var(--cream); font-weight: 700; }
+.pill[aria-pressed="true"], .week button[aria-pressed="true"] { background: var(--teal); border-color: var(--brown); color: #fff; }
 .week { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
-.week button { min-height: 44px; padding: 0; border: 1px solid var(--line); border-radius: 12px; background: var(--cream); font: 500 16px/1 Rubik, Arial, sans-serif; }
+.week button { padding: 0; font: 400 18px/1 var(--title); }
 
 /* ---- Fields ---- */
 .field { display: grid; gap: 4px; min-width: 0; }
-.field label { font-size: 13px; }
+.field label { font-size: 14px; }
 input:not([type="checkbox"], [type="file"]), textarea { width: 100%; min-height: 48px; padding: 10px 12px; border: 1px solid #A07B55; border-radius: 12px; background: var(--cream); color: var(--brown); font: inherit; text-align: start; }
 textarea { resize: vertical; }
 input:is([type="date"], [type="datetime-local"]) { appearance: none; min-width: 0; padding-inline: 8px; }
@@ -90,46 +114,76 @@ input::placeholder, textarea::placeholder { color: #7A573B; opacity: 1; }
 .check:checked { background: var(--teal); border-color: var(--teal); }
 .check:checked::after { content: ""; width: 7px; height: 13px; border: solid #fff; border-width: 0 3px 3px 0; transform: translateY(-2px) rotate(45deg); }
 .check:disabled { opacity: .5; cursor: default; }
-.check-area { display: grid; place-items: center; width: 44px; height: 44px; position: relative; flex: none; }
+/* What was eaten or done is marked with the white flower of the logo. Lists and forms keep the square. */
+.check-area .check, .flower { width: 52px; height: 52px; border: 0; border-radius: 50%; background: url(../images/tick-empty.svg) center / 44px no-repeat; }
+.check-area .check:checked, .flower { background: url(../images/tick-flower.svg) center / 52px no-repeat; }
+.check-area .check:checked::after { content: none; }
+.flower { flex: none; }
+.check-area { display: grid; place-items: center; width: 52px; height: 52px; position: relative; flex: none; }
 .check-area .check::before { content: ""; position: absolute; inset: 0; }
 
 /* ---- My day ---- */
-.goal { display: grid; gap: 8px; background: var(--sun); border-color: #E9BC5E; }
-.target { padding: 12px 16px; }
-.target .number { font: 500 18px/1.4 Rubik, Arial, sans-serif; }
-.over-text { font-weight: 700; }
-.bar { height: 10px; margin-top: 4px; border-radius: 5px; background: var(--sand); border: 1px solid var(--line); overflow: hidden; }
-.fill { display: block; height: 100%; background: var(--green); }
-.fill.over { background: var(--brown); }
-.meal { padding: 8px 12px; }
-.meal-row, .logged, .exercise { display: flex; align-items: center; gap: 2px; }
-.meal-name { flex: 1; min-width: 0; min-height: 44px; display: grid; align-content: center; gap: 2px; padding: 6px 4px; border: 0; border-radius: 8px; background: none; text-align: start; overflow-wrap: anywhere; }
+.screen > .top { padding: 0; background: var(--sand); }
+.screen:has(> .top) > .screen-head { border-bottom: 0; }
+.window { position: relative; height: 214px; margin: 3px 14px 0; border: 10px solid var(--teal); outline: 3px solid var(--brown); }
+.window img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 35%; }
+/* The bar stands beside the hut, so the surfboard, the palm and the surfer stay in view */
+.window::after { content: ""; position: absolute; inset-block: 0; left: 22%; width: 8px; background: var(--teal); }
+.sill { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 40px; margin: 0 4px; padding: 4px 16px; border: var(--frame); background: var(--teal); color: #fff; font-size: 15px; }
+.numbers { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 92px; padding: 6px var(--edge); line-height: 1.25; }
+.calories { display: flex; align-items: center; gap: 10px; }
+.calories > :last-child, .protein { display: grid; white-space: nowrap; }
+.protein { text-align: center; }
+.big-number { font: 400 clamp(52px, 17vw, 66px)/1 var(--title); }
+.middle-number { font: 400 30px/1 var(--title); }
+.screen > .meals { padding-block: 0 8px; background: var(--cream); }
+.meal { padding: 8px 0; }
+.meal + *, .meal ~ .add-meal { border-top: 2px solid var(--sand); }
+.meal-row, .logged, .exercise { display: flex; align-items: center; gap: 8px; }
+.meal-picture { flex: none; width: 82px; height: 66px; object-fit: contain; }
+.small-picture { flex: none; width: 48px; height: 44px; object-fit: contain; }
+.meal-name { flex: 1; min-width: 0; min-height: 44px; display: grid; align-content: center; gap: 2px; padding: 4px 0; border: 0; border-radius: 8px; background: none; line-height: 1.3; text-align: start; overflow-wrap: anywhere; }
+.with-picture { display: flex; align-items: center; gap: 12px; min-height: 74px; }
+.with-picture > .grow { display: grid; gap: 1px; }
+.meal-title { min-height: 48px; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; padding: 6px 0; }
+.actions > * { flex: 1 1 auto; }
+.action { min-height: 44px; padding: 4px 8px; border: 0; border-radius: 12px; background: var(--mint); color: var(--brown); font: 700 15px/1.2 var(--text); white-space: nowrap; }
+.meal-links { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 16px; font-size: 14px; }
+.screen > .ideas { display: grid; gap: 2px; background: var(--teal); color: #fff; text-align: start; }
+.ideas:focus-visible { outline-color: var(--sun); outline-offset: -6px; }
+.ideas-title { font: 400 24px/1.25 var(--title); }
+.ideas-row { display: flex; align-items: center; gap: 12px; margin-top: 8px; }
+.ideas-row .grow { display: grid; }
+.round { display: grid; place-items: center; flex: none; width: 44px; height: 44px; border-radius: 50%; background: var(--sun); color: var(--brown); }
+.round .icon { stroke-width: 2.5; }
 .meal-name:disabled { opacity: 1; }
-.logged, .exercise { border-top: 1px solid var(--line); }
-.strong { font-weight: 600; }
+.logged, .exercise { border-top: 2px solid var(--line); }
+.meal .logged { border-top: 0; }
+.strong { font-weight: 800; }
 .tag { display: inline-block; padding: 0 8px; border-radius: 10px; background: var(--mint); color: var(--brown); font-size: 13px; }
-.free { display: flex; align-items: center; gap: 8px; min-height: 44px; border-top: 1px solid var(--line); cursor: pointer; }
+.free { display: flex; align-items: center; gap: 8px; min-height: 44px; cursor: pointer; }
 .workout-head { display: flex; gap: 12px; align-items: center; }
-.exercise { margin: -8px 0; padding: 8px 0; }
-.done { color: var(--green); font-weight: 600; }
-.meal-card { display: grid; gap: 2px; text-align: start; width: 100%; }
+.workout-head h3 { font-size: 24px; }
+.exercise { margin: -7px 0; padding: 7px 0; }
+.done { font-weight: 800; }
 
 /* ---- Lists, panel, chart ---- */
 .list { margin: 0; padding-inline-start: 22px; display: grid; gap: 6px; }
 .rows { list-style: none; margin: 8px 0 0; padding: 0; }
-.rows li { display: flex; align-items: center; justify-content: space-between; border-top: 1px solid var(--line); }
-summary { min-height: 28px; cursor: pointer; font: 500 18px/1.5 Rubik, Arial, sans-serif; }
-.item { border: 1px solid var(--line); border-radius: 12px; margin: 0; padding: 12px; min-width: 0; display: grid; gap: 8px; }
+.rows li { display: flex; align-items: center; justify-content: space-between; border-top: 2px solid var(--line); }
+summary { min-height: 28px; cursor: pointer; font: 400 20px/1.4 var(--title); }
+.item { border: 2px solid var(--line); border-radius: 12px; margin: 0; padding: 12px; min-width: 0; display: grid; gap: 8px; }
 .item-head { display: flex; align-items: end; gap: 4px; }
 .item-head .field { flex: 1; }
-.total { font: 500 16px/1.4 Rubik, Arial, sans-serif; }
+.total { font: 400 18px/1.4 var(--title); }
 .photo { width: 100%; max-height: 220px; object-fit: cover; border-radius: 12px; }
-.sheet { width: 100%; max-width: 480px; max-height: 88dvh; margin: auto auto 0; padding: 16px 16px calc(24px + env(safe-area-inset-bottom)); border: 0; border-radius: 20px 20px 0 0; background: var(--cream); color: var(--brown); overflow-y: auto; }
+.sheet { width: 100%; max-width: 480px; max-height: 88dvh; margin: auto auto 0; padding: 16px 16px calc(24px + env(safe-area-inset-bottom)); border: var(--frame); border-bottom: 0; border-radius: 14px 14px 0 0; background: var(--cream); color: var(--brown); overflow-y: auto; }
 .sheet::backdrop { background: rgb(74 37 17 / 45%); }
 .sheet-head { display: flex; justify-content: space-between; align-items: start; gap: 8px; margin-bottom: 16px; }
 .chart { margin: 0; }
 .chart svg { display: block; width: 100%; height: auto; direction: ltr; }
-.chart text { fill: var(--brown); font: 400 12px Heebo, Arial, sans-serif; }
+.chart text { fill: var(--brown); font: 600 12px var(--text); }
 .chart .grid { stroke: var(--line); stroke-width: 1; }
 .weight-line { fill: none; stroke: var(--teal); stroke-width: 2.5; }
 .dot { fill: var(--teal); }
@@ -139,13 +193,13 @@ summary { min-height: 28px; cursor: pointer; font: 500 18px/1.5 Rubik, Arial, sa
 .key.dashed::before { border-top: 2px dashed var(--green); }
 
 /* ---- Navigation and messages ---- */
-.nav { position: fixed; inset: auto 0 0; z-index: 2; display: grid; grid-template-columns: repeat(5, 1fr); gap: 2px; max-width: 480px; margin: 0 auto; padding: 6px 6px calc(6px + env(safe-area-inset-bottom)); background: var(--cream); border-top: 1px solid var(--line); box-shadow: 0 -4px 14px rgb(74 37 17 / 8%); }
-.nav a { display: grid; justify-items: center; align-content: center; gap: 2px; min-height: 56px; border-radius: 12px; color: var(--brown); font-size: 12px; line-height: 1.15; text-align: center; text-decoration: none; }
-.nav a[aria-current] { background: var(--teal); color: #fff; }
-.toast { position: fixed; inset: auto 16px calc(88px + env(safe-area-inset-bottom)); width: auto; max-width: 420px; margin: 0 auto; border: 0; padding: 12px 16px; border-radius: 12px; background: var(--brown); color: #fff; text-align: center; }
+.nav { position: fixed; inset: auto 0 0; z-index: 4; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); max-width: 480px; height: var(--nav); margin: 0 auto; border-top: var(--frame); background: var(--teal); }
+.nav a { display: grid; justify-items: center; align-content: center; gap: 4px; padding-bottom: env(safe-area-inset-bottom); color: #fff; font-size: 13px; font-weight: 700; line-height: 1.15; text-align: center; text-decoration: none; }
+.nav a[aria-current] { background: var(--sun); color: var(--brown); }
+.nav a:focus-visible { outline-color: currentColor; outline-offset: -5px; }
+.toast { position: fixed; inset: auto 16px calc(var(--nav) + 12px); width: auto; max-width: 420px; margin: 0 auto; border: 0; padding: 12px 16px; border-radius: 13px; background: var(--brown); color: #fff; text-align: center; }
 .toast.error { background: var(--red); }
 @media (prefers-reduced-motion: no-preference) {
-  .fill { transition: width .25s; }
   .sheet[open] { animation: rise .2s ease-out; }
   @keyframes rise { from { transform: translateY(24px); opacity: 0; } }
 }
@@ -154,25 +208,24 @@ summary { min-height: 28px; cursor: pointer; font: 500 18px/1.5 Rubik, Arial, sa
 /* The colour is the background of the logo, so its edge is not seen */
 .splash { position: fixed; inset: 0; z-index: 60; display: grid; place-content: center; justify-items: center; background: #FEEFDD; transition: opacity .35s; }
 .splash img { display: block; width: min(300px, 76vw); height: auto; }
-.splash p { font: 400 34px/1.3 "Suez One", Rubik, serif; }
+.splash p { font: 400 34px/1.3 var(--title); }
 .splash.leaving { opacity: 0; pointer-events: none; }
 
 /* ---- Menu help ---- */
-.swap { display: grid; justify-items: center; gap: 2px; min-width: 60px; min-height: 52px; padding: 4px; border: 0; border-radius: 12px; background: var(--mint); font-size: 13px; }
-.swap-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0 4px; padding: 0 8px 8px; }
-.swap-row .swap { grid-auto-flow: column; align-items: center; gap: 6px; min-height: 44px; padding: 4px 14px; }
-.row-link { display: flex; align-items: center; gap: 12px; width: 100%; text-align: start; }
+.swap-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0 20px; }
+.screen > .row-link { display: flex; }
+.row-link { display: flex; align-items: center; gap: 12px; text-align: start; }
 .row-link :last-child { margin-inline-start: auto; }
-a.btn { display: grid; place-content: center; text-decoration: none; }
 .btn .icon { vertical-align: middle; margin-inline-end: 8px; }
 .btn.sweet { background: var(--sun); color: var(--brown); }
 .shop { display: flex; align-items: center; gap: 12px; flex: 1; min-height: 44px; cursor: pointer; }
-a.row-link, .eat-first { color: inherit; text-decoration: none; }
-.eat-first { display: grid; gap: 4px; background: var(--sun); border-color: #E9BC5E; }
+.screen > .eat-first { display: grid; gap: 6px; background: var(--sun); }
+.eat-first p { display: flex; align-items: center; gap: 12px; }
+.eat-first img { flex: none; width: 56px; height: 46px; object-fit: contain; }
 .grow { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .add-line { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 8px; }
 .undo { position: sticky; bottom: 0; display: flex; align-items: center; gap: 12px; padding: 8px 16px; border-radius: 12px; background: var(--brown); color: #fff; }
-.undo button { min-height: 44px; padding: 0 8px; border: 0; background: none; font-weight: 600; text-decoration: underline; }
+.undo button { min-height: 44px; padding: 0 8px; border: 0; background: none; font-weight: 700; text-decoration: underline; }
 
 /* ---- Workouts and progress ---- */
 .exercise-image { width: 64px; height: 64px; object-fit: contain; border-radius: 12px; flex: none; }
@@ -181,21 +234,23 @@ a.row-link, .eat-first { color: inherit; text-decoration: none; }
 p.meal-name { margin: 0; }
 .trophy { display: flex; align-items: center; gap: 16px; }
 .trophy .icon { width: 48px; height: 48px; color: #8A7565; }
-.trophy.reached { background: var(--sun); border-color: #E9BC5E; }
+.screen > .trophy { display: flex; }
+.screen > .trophy.reached { background: var(--sun); }
 .trophy.reached .icon { color: var(--brown); }
 .week-nav { display: flex; align-items: center; justify-content: space-between; }
 .flip { transform: scaleX(-1); }
 .rows li { min-height: 44px; gap: 8px; }
 
 /* ---- Chat ---- */
-.chat-link { position: fixed; z-index: 2; bottom: calc(84px + env(safe-area-inset-bottom)); left: max(16px, calc(50vw - 224px)); display: grid; place-items: center; width: 56px; height: 56px; border-radius: 50%; background: var(--teal); color: #fff; box-shadow: 0 4px 14px rgb(74 37 17 / 30%); }
-.messages { display: grid; gap: 12px; }
-.bubble { max-width: 86%; padding: 10px 14px; border: 1px solid var(--line); border-radius: 18px; overflow-wrap: anywhere; }
+.chat-link { position: fixed; z-index: 3; bottom: calc(var(--nav) + 12px); left: max(16px, calc(50vw - 224px)); display: grid; place-items: center; width: 56px; height: 56px; border: 2.5px solid var(--brown); border-radius: 50%; background: var(--teal); color: #fff; }
+.in-kitchen .chat-link { bottom: calc(var(--nav) + 4px); width: 50px; height: 50px; }
+.messages { display: grid; gap: 12px; padding: 16px var(--edge); }
+.bubble { max-width: 86%; padding: 10px 14px; border: 2px solid var(--line); border-radius: 14px; overflow-wrap: anywhere; }
 .bubble p { white-space: pre-line; }
-.bubble.mine { justify-self: start; background: #EBD3B4; border-start-start-radius: 4px; }
-.bubble.ai { justify-self: end; background: var(--cream); border-end-end-radius: 4px; }
-.proposal { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
-.composer { position: fixed; z-index: 1; inset: auto 0 calc(69px + env(safe-area-inset-bottom)); max-width: 480px; margin: 0 auto; padding: 8px; background: var(--cream); border-top: 1px solid var(--line); }
+.bubble.mine { justify-self: start; background: var(--sand); border-start-start-radius: 4px; }
+.bubble.ai { justify-self: end; background: #fff; border-end-end-radius: 4px; }
+.proposal { margin-top: 10px; padding-top: 10px; border-top: 2px solid var(--line); }
+.composer { position: fixed; z-index: 1; inset: auto 0 var(--nav); max-width: 480px; margin: 0 auto; padding: 8px; background: var(--sand); border-top: var(--frame); }
 .composer-row { display: flex; align-items: end; gap: 4px; }
 .composer textarea { flex: 1; min-width: 0; min-height: 44px; max-height: 140px; padding-block: 9px; resize: none; }
 .send { background: var(--teal); color: #fff; }
@@ -203,59 +258,91 @@ p.meal-name { margin: 0; }
 .clock { align-self: center; font-variant-numeric: tabular-nums; }
 .attached { display: flex; align-items: center; margin-bottom: 8px; }
 .attached img { width: 64px; height: 64px; object-fit: cover; border-radius: 12px; }
-a.btn { display: block; text-align: center; }
-.meal-title { align-items: center; min-height: 36px; padding: 0 4px; }
-.add-more { justify-content: space-between; border-top: 1px solid var(--line); }
+a.btn { display: block; text-align: center; text-decoration: none; }
 
 /* ---- The pictures of the kitchen ---- */
-.kitchen-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.kitchen-pages { display: flex; align-items: flex-start; margin: 0 -16px; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; }
+/* The whole fridge and the whole cupboard are seen at once, between the title and the bar.
+   Only on a very low screen the page scrolls. */
+.in-kitchen .page { padding-bottom: var(--nav); }
+.kitchen { display: flex; flex-direction: column; height: calc(100vh - var(--nav)); height: calc(100dvh - var(--nav)); min-height: 520px; }
+.kitchen > * { flex: none; }
+.kitchen .screen-head { border-bottom: 0; }
+.kitchen-tabs { display: grid; grid-template-columns: 1fr 1fr; background: var(--teal); }
+.kitchen-tab { min-height: 46px; border: 0; background: none; color: #fff; font: 400 19px/1 var(--title); }
+.kitchen-tab[aria-pressed="true"] { background: var(--sun); color: var(--brown); }
+.kitchen-tab:focus-visible { outline-color: currentColor; outline-offset: -5px; }
+.shopping-note { display: flex; align-items: center; gap: 12px; height: 60px; margin: 0; padding: 4px 16px; border: 0; border-top: var(--frame); background: var(--cream); line-height: 1.25; text-align: start; }
+/* The place of the round chat button */
+.shopping-note::after { content: ""; flex: none; width: 58px; }
+.shopping-note .grow { display: grid; grid-template-columns: minmax(0, 1fr); }
+.note-items { display: flex; gap: 6px; white-space: nowrap; }
+.note-items :first-child { overflow: hidden; text-overflow: ellipsis; }
+.note-items :last-child:not(:first-child) { flex: none; }
+.kitchen .kitchen-view { position: relative; flex: 1; min-height: 0; background: #EBCDA3; }
+.kitchen-pages { position: absolute; inset: 0; display: flex; overflow: auto hidden; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; scrollbar-width: none; }
 .kitchen-pages::-webkit-scrollbar { display: none; }
-.kitchen-pages > section { flex: 0 0 100%; min-width: 0; scroll-snap-align: start; scroll-snap-stop: always; }
-.kitchen-pages > section > .stack { padding: 0 16px; }
-.kitchen-picture { position: relative; margin: 0 -16px; }
-.kitchen-picture > img { display: block; width: 100%; height: auto; }
+.kitchen-pages > section { flex: 0 0 100%; width: 100%; height: 100%; overflow: hidden; scroll-snap-align: start; scroll-snap-stop: always; }
+.kitchen-pages > section > div { height: 100%; }
+/* The picture fills the height. It may be a little wider than it was drawn, up to three quarters of its height. */
+.kitchen-picture { position: relative; height: 100%; aspect-ratio: 3 / 4; max-width: 100%; margin: 0 auto; }
+.kitchen-picture > img { display: block; width: 100%; height: 100%; }
+.page-arrow { position: absolute; z-index: 1; top: 42%; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; background: none; }
+.page-arrow span { display: grid; place-items: center; width: 34px; height: 34px; border: 2px solid var(--brown); border-radius: 50%; background: var(--sun); }
+.page-arrow .icon { width: 20px; height: 20px; stroke-width: 2.8; }
+.to-next { left: 0; }
+.to-back { right: 0; }
+.to-back .icon { transform: scaleX(-1); }
+.all-groceries { position: absolute; bottom: 0; left: 50%; transform: translateX(-50%); min-height: 44px; padding: 0 12px; border: 0; background: none; color: #fff; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; }
+.all-groceries:disabled { opacity: 1; text-decoration: none; }
 /* The places are measured on the pictures, in parts of their width and height */
 .kitchen-shelf { position: absolute; display: grid; grid-template-rows: minmax(0, 1fr); gap: 6px; }
-.fridge .kitchen-shelf { left: 14%; right: 16%; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: end; }
-.fridge .shelf-1 { top: 9.3%; height: 10.9%; }
-.fridge .shelf-2 { top: 21%; height: 9.5%; }
-.fridge .shelf-3 { top: 31.2%; height: 9.7%; }
-.fridge .shelf-4 { top: 42.4%; height: 12%; }
-.fridge .drawer-1 { top: 66.6%; height: 9.6%; }
-.fridge .drawer-2 { top: 79.6%; height: 10.4%; }
+/* In the fridge the name stands beside the food, so both are large enough */
+.kitchen-shelf .food-box { flex-direction: row; align-items: flex-end; justify-content: flex-start; gap: 2px; }
+.kitchen-shelf .food-box img { flex: 0 1 44%; width: 44%; height: 100%; }
+.food-box { position: relative; }
+.food-count { position: absolute; right: 0; bottom: 0; min-width: 20px; padding: 0 4px; border: 1.5px solid var(--brown); border-radius: 10px; background: var(--mint); font-size: 13px; font-weight: 800; line-height: 17px; }
+.all-food .food-count { bottom: 38px; }
+.kitchen-shelf .food-label { flex: 1; width: auto; min-width: 0; margin: 0; padding: 1px 3px; }
+.fridge .kitchen-shelf { left: 12%; right: 13%; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: end; }
+.fridge .shelf-1 { top: 5.0%; height: 13.5%; }
+.fridge .shelf-2 { top: 19.8%; height: 9.4%; }
+.fridge .shelf-3 { top: 30.7%; height: 9.6%; }
+.fridge .shelf-4 { top: 43.3%; height: 12.6%; }
+.fridge .drawer-1, .fridge .drawer-2 { left: 18%; right: 19%; }
+.fridge .drawer-1 { top: 65.8%; height: 13.2%; }
+.fridge .drawer-2 { top: 81.3%; height: 13.5%; }
 .fridge-title, .freezer-title { position: absolute; left: 14%; right: 16%; color: #fff; font-size: 16px; line-height: 1; text-align: center; transform: translateY(-50%); }
-.fridge-title { top: 5.3%; }
-.freezer-title { top: 60%; }
-.shelf-note { grid-column: 1 / -1; padding: 6px; border-radius: 8px; background: rgb(253 243 229 / 85%); text-align: center; }
-.shelf-name { position: absolute; padding: 0 8px; border-radius: 6px; background: var(--cream); font: 500 12px/18px Heebo, Arial, sans-serif; white-space: nowrap; }
-.thawed-name { top: 55%; right: 16%; }
+.fridge-title { top: 2.0%; }
+.freezer-title { top: 61.9%; }
+.shelf-note { align-self: center; grid-column: 1 / -1; padding: 6px; border-radius: 8px; background: rgb(253 243 229 / 85%); text-align: center; }
+.shelf-name { position: absolute; padding: 0 8px; background: var(--cream); font: 700 13px/18px var(--text); white-space: nowrap; }
+.thawed-name { top: 56.4%; right: 13%; }
 .cupboard .kitchen-shelf { left: 10%; right: 10%; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
-.cupboard .shelf-1 { top: 16.2%; height: 9.4%; }
-.cupboard .shelf-2 { top: 28.7%; height: 9.9%; }
-.cupboard .shelf-3 { top: 41.6%; height: 10.2%; }
-.cupboard .shelf-4 { top: 55%; height: 10.9%; }
-.cupboard .shelf-5 { top: 69.3%; height: 13.4%; }
-.cupboard .shelf-name { top: calc(100% + 2px); right: 0; }
+.cupboard .shelf-1 { top: 4.6%; height: 16.9%; }
+.cupboard .shelf-2 { top: 24.8%; height: 12.5%; }
+.cupboard .shelf-3 { top: 40.6%; height: 11.4%; }
+.cupboard .shelf-4 { top: 55.4%; height: 13.2%; }
+.cupboard .shelf-5 { top: 72.6%; height: 17.2%; }
+.cupboard .shelf-name { top: 100%; right: 0; font-size: 11.5px; line-height: 15px; }
 /* The food stands on the shelf, and its label is in front of it */
 .food-box, .product { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; min-width: 0; min-height: 0; height: 100%; padding: 0; border: 0; background: none; }
 .food-box img, .product img { flex: 1 1 0; width: 100%; min-height: 0; object-fit: contain; object-position: bottom; }
-.food-label, .product span { flex: none; max-width: 100%; padding: 1px 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--cream); line-height: 1.2; text-align: center; box-shadow: 0 1px 3px rgb(74 37 17 / 25%); }
-.food-label { width: 100%; margin-top: -4px; border: 2px solid #4C9C7E; background: #E3F4EC; }
-.food-name { display: block; overflow: hidden; font-size: 14px; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
-.food-label small { display: block; overflow: hidden; font-size: clamp(11px, 3.4vw, 13px); text-overflow: ellipsis; white-space: nowrap; }
-.soon .food-label { border-color: #E0A93A; background: #FEEFC9; }
-.over .food-label { border-color: var(--red); background: #FBE1DD; }
-.product span { display: -webkit-box; overflow: hidden; padding: 1px 3px; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-size: 13px; line-height: 1.15; }
-.more-food { align-self: end; min-width: 0; min-height: 44px; padding: 2px 6px; border: 0; border-radius: 8px; background: var(--teal); color: #fff; font-size: 14px; font-weight: 500; }
+.food-label, .product span { flex: none; max-width: 100%; padding: 1px 6px; border: 1.5px solid var(--brown); background: var(--cream); line-height: 1.2; text-align: center; }
+.food-label { width: 100%; margin-top: -4px; }
+.food-name { display: block; overflow: hidden; font-size: 14px; font-weight: 800; text-overflow: ellipsis; white-space: nowrap; }
+.food-label small { display: block; overflow: hidden; font-size: clamp(11px, 3vw, 13px); text-overflow: ellipsis; white-space: nowrap; }
+.soon .food-label { background: var(--sun); }
+.over .food-label { background: var(--red); color: #fff; }
+.product span { overflow: hidden; padding: 0 3px; font-size: 12.5px; line-height: 17px; text-overflow: ellipsis; white-space: nowrap; }
+.more-food { align-self: end; min-width: 0; min-height: min(44px, 100%); padding: 2px 6px; border: 0; border-radius: 8px; background: var(--teal); color: #fff; font-size: 14px; font-weight: 700; }
 .all-food { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .all-food .food-box { height: 124px; }
 .all-food .food-name { white-space: normal; }
 
 /* ---- Drinks, end of the day ---- */
-.cup-btn { width: 44px; height: 44px; border: 1px solid var(--line); border-radius: 50%; background: var(--mint); color: var(--brown); font-size: 22px; line-height: 1; }
+.cup-btn { flex: none; width: 44px; height: 44px; border: 0; border-radius: 50%; background: var(--mint); color: var(--brown); font-size: 22px; line-height: 1; }
 .cup-btn:disabled { opacity: .45; }
-.cup-count { min-width: 28px; text-align: center; }
-.more-drinks { border-top: 1px solid var(--line); padding: 8px 4px; }
+.cup-count { min-width: 28px; font: 400 22px/1 var(--title); text-align: center; }
+.more-drinks { border-top: 2px solid var(--line); padding-top: 8px; }
 .confetti { position: fixed; inset: 0; z-index: 50; overflow: hidden; pointer-events: none; }
 .confetti span { position: absolute; top: 0; width: 9px; height: 14px; border-radius: 2px; }

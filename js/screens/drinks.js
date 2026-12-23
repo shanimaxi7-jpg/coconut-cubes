@@ -1,6 +1,7 @@
 // Drinks of the day: one tap adds a cup, and its calories count like food
 import { DRINK, addCup, cupsOf, removeCup } from '../calc.js';
 import { saveProfile, state } from '../data.js';
+import { drinkPicture } from '../food-pictures.js';
 import { busy, field, h, numberInput, openSheet, readNumber, saveFailed, toast } from '../ui.js';
 import { openLog } from './log.js';
 
@@ -15,8 +16,10 @@ export function drinksCard(day, change, draw, loggedEntry) {
       const button = h('button', { type: 'button', class: 'cup-btn', 'aria-label': label, disabled, onClick: () => busy(button, () => change(mutate)) }, sign);
       return button;
     };
+    const image = drinkPicture(drink.name);
     const text = [h('span', {}, drink.name), h('small', {}, drink === WATER ? 'בלי קלוריות' : `${drink.calories} קלוריות לכוס`)];
     return h('div', { class: 'logged' },
+      image && h('img', { class: 'small-picture', src: image, alt: '' }),
       drink === WATER
         ? h('div', { class: 'meal-name' }, text)
         : h('button', { type: 'button', class: 'meal-name', 'aria-label': `${drink.name}, ${drink.calories} קלוריות לכוס. עריכה`, onClick: () => openDrink(drink, draw) }, text),
@@ -24,12 +27,12 @@ export function drinksCard(day, change, draw, loggedEntry) {
       h('strong', { class: 'cup-count', 'aria-label': `${count} כוסות, ${drink.name}` }, String(count)),
       press(`להוסיף כוס, ${drink.name}`, '+', (next) => { next.food_log = addCup(next.food_log, drink); }));
   };
-  // The first coffee, water and what was drunk today are always in view
-  const isInView = (drink, index) => index === 0 || cupsOf(day.food_log, drink.id) > 0;
+  // The first two drinks, water and what was drunk today are always in view
+  const isInView = (drink, index) => index < 2 || cupsOf(day.food_log, drink.id) > 0;
   const more = drinks.filter((drink, index) => !isInView(drink, index));
   const other = day.food_log.filter((entry) => entry.slot === DRINK.id && !entry.cups);
-  return h('section', { class: 'card meal', 'aria-label': 'שתייה' },
-    h('h2', { class: 'h3' }, 'שתייה'),
+  return h('section', { 'aria-label': 'שתייה' },
+    h('h2', {}, 'שתייה'),
     drinks.filter(isInView).map(row), row(WATER),
     other.map(loggedEntry),
     h('details', { class: 'more-drinks', open: isOpen, onToggle: (event) => { isOpen = event.target.open; } }, h('summary', {}, 'עוד משקאות'),

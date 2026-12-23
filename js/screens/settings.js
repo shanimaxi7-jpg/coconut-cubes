@@ -1,10 +1,10 @@
 import { supabase } from '../supabase.js';
 import { goalsAfterStartChange, today } from '../calc.js';
 import { currentWeight, saveProfile, saveWeight, state, syncGoal, weights } from '../data.js';
-import { busy, field, h, numberInput, readNumber, redraw, saveFailed, toast } from '../ui.js';
+import { busy, field, h, numberInput, readNumber, redraw, saveFailed, screenHead, toast } from '../ui.js';
 
 export async function renderSettings() {
-  const screen = h('div', { class: 'stack' });
+  const screen = h('div', { class: 'screen' });
 
   const draw = () => {
     const { profile } = state;
@@ -52,8 +52,8 @@ export async function renderSettings() {
     };
 
     redraw(screen,
-      h('h1', { class: 'center' }, 'יעדים והגדרות'),
-      h('form', { class: 'stack', onSubmit: save },
+      screenHead('יעדים והגדרות'),
+      h('form', { class: 'bands', onSubmit: save },
         h('section', { class: 'card stack' }, h('h2', {}, 'היעדים שלי'),
           h('div', { class: 'two' }, field('קלוריות ליום', calories), field('חלבון ליום (גרם)', protein), field('יעד משקל (ק"ג)', targetWeight), field('תאריך יעד', targetDate), field('תאריך התחלה', startDate))),
         h('section', { class: 'card stack' }, h('h2', {}, 'משקלים'),
@@ -61,8 +61,8 @@ export async function renderSettings() {
           h('small', {}, 'שינוי במשקל הנוכחי נרשם כשקילה של היום. שינוי במשקל ההתחלתי מחשב מחדש את יעד המשקל והחלבון, אלא אם שינית אותם בעצמך.')),
         h('section', { class: 'card stack' }, h('h2', {}, 'העדפות אוכל'),
           field('מה ה-AI צריך לדעת כשהוא מציע אוכל', foodRules, 'הצעות תמיד בלי מוצרי חלב. כאן אפשר להוסיף מה עוד לא מתאים לך.')),
-        button),
-      h('button', { type: 'button', class: 'btn second', onClick: () => supabase.auth.signOut({ scope: 'local' }) }, 'יציאה'));
+        h('div', {}, button)),
+      h('div', {}, h('button', { type: 'button', class: 'btn second', onClick: () => supabase.auth.signOut({ scope: 'local' }) }, 'יציאה')));
   };
 
   draw();

@@ -1,43 +1,57 @@
-import { EXTRA, SLOTS, addDays, addEntry, byTime, dayTotals, daysBetween, isForTomorrow, isReadyFrom, isReplaced, isSkipped, progress, sumItems, timeOn, timeText, today, weekday, weightProgress } from '../calc.js';
+import { DAY_NAMES, DRINK, EXTRA, SLOTS, addDays, addEntry, byTime, dayTotals, daysBetween, isForTomorrow, isReadyFrom, isReplaced, isSkipped, progress, shortDate, sumItems, timeOn, timeText, today, weekday, weightProgress } from '../calc.js';
 import { currentWeight, getDay, removeFile, state, updateDay, updateKitchen } from '../data.js';
-import { checkbox, field, h, icon, iconButton, openSheet, progressBar, redraw, saveFailed } from '../ui.js';
+import { boxPicture, mealPicture } from '../food-pictures.js';
+import { nutrition } from '../meal-view.js';
+import { checkbox, field, h, iconButton, openSheet, redraw, saveFailed, screenHead } from '../ui.js';
 import { returnPortion, urgentItems } from '../kitchen.js';
 import { openPortions, untilText } from './kitchen.js';
 import { drinksCard } from './drinks.js';
 import { finishCard } from './finish.js';
 import { openLog } from './log.js';
 import { DOUBLE, READY, openMeal, swapButton } from './menu.js';
-import { openSuggestions } from './suggest.js';
+import { ideasBand } from './suggest.js';
 import { openSweet } from './sweet.js';
 import { activitiesCard, makeupCard, workoutBody } from './workouts.js';
 
+// Only one meal shows its buttons: the next one, or the one that was tapped. undefined: the next, null: none.
+let opened;
+
 export async function renderToday() {
+  opened = undefined;
   const date = today();
   await getDay(date);
-  const screen = h('div', { class: 'stack' });
+  const screen = h('div', { class: 'screen' });
 
   const draw = async () => {
     const [before, day, after] = await Promise.all([-1, 0, 1].map((away) => getDay(addDays(date, away))));
     const cooking = (slot) => (isReadyFrom(before, day, slot, state.meals, date) ? READY : isForTomorrow(day, after, slot, state.meals) ? DOUBLE : null);
-    const suggest = () => openSuggestions({
+    const ideas = await ideasBand({
       day, ready: SLOTS.map(({ id }) => id).filter((id) => cooking(id) === READY),
-      left: Math.round(state.profile.calorie_target - dayTotals(day.food_log).calories), onSaved: draw,
+      left: Math.round(state.profile.calorie_target - dayTotals(day.food_log).calories), onSaved: mealSaved,
     });
+    const shown = opened === undefined ? SLOTS.find(({ id }) => !day.food_log.some((entry) => entry.slot === id))?.id : opened;
+    const toggle = (id) => { opened = id === shown ? null : id; draw(); };
     redraw(screen,
-      h('div', { class: 'title' }, h('img', { src: 'images/logo.png', width: '56', height: '56', alt: '' }), h('h1', {}, 'היום שלי')),
-      goalRow(date),
-      targets(day),
-      h('button', { type: 'button', class: 'btn', onClick: suggest }, icon('menu'), 'מה כדאי לאכול עכשיו?'),
+      screenHead('היום שלי', {
+        start: h('span', { class: 'portrait' }, h('img', { src: 'images/logo-woman.webp', alt: '' })),
+        end: h('span', { class: 'head-date' }, `יום ${DAY_NAMES[weekday(date)]}, ${shortDate(date)}`),
+      }),
+      h('div', { class: 'top' }, beachWindow(date), numbers(day)),
       eatFirst(),
-      h('section', { class: 'stack small-gap', 'aria-label': 'ארוחות היום' }, SLOTS.map((slot) => mealCard(day, slot, cooking(slot.id), change, draw)), extraMeals(day, change, draw)),
+      h('section', { class: 'meals', 'aria-label': 'ארוחות היום' },
+        SLOTS.map((slot) => mealRow(day, slot, { cooking: cooking(slot.id), isOpen: slot.id === shown, toggle: () => toggle(slot.id), change, draw, onSaved: mealSaved })),
+        extraMeals(day, change, draw)),
+      ideas,
       drinksCard(day, change, draw, (entry) => loggedEntry(day, entry, change, draw)),
       h('section', { class: 'card stack' }, workoutBody(day, change)),
       activitiesCard(day, change),
       makeupCard(day, change),
-      h('button', { type: 'button', class: 'btn sweet', onClick: () => openSweet(date, draw) }, icon('sweet'), 'בא לי מתוק'),
-      h('a', { class: 'card row-link', href: '#kitchen' }, icon('fridge'), h('h2', { class: 'h3' }, 'המטבח שלי'), icon('chevron')),
-      finishCard(day, draw));
+      h('div', { class: 'stack' },
+        h('button', { type: 'button', class: 'btn big sweet', onClick: () => openSweet(date, draw) }, 'בא לי מתוק'),
+        finishCard(day, draw)));
   };
+  // After a meal is logged, the next one opens
+  const mealSaved = () => { opened = undefined; return draw(); };
 
   // Every change is saved first and then drawn, so the screen always shows what is saved
   const change = async (mutate) => {
@@ -61,50 +75,39 @@ export async function renderToday() {
 function eatFirst() {
   const items = urgentItems(state.profile.kitchen.items);
   if (!items.length) return null;
-  return h('a', { class: 'card eat-first', href: '#kitchen' },
+  return h('a', { class: 'eat-first', href: '#kitchen' },
     h('h2', { class: 'h3' }, 'לשים לב במקרר'),
-    items.map((item) => h('p', {}, h('strong', {}, item.name), ` · ${untilText(item)}`)));
+    items.map((item) => h('p', {}, h('img', { src: boxPicture(item), alt: '' }), h('span', {}, h('strong', {}, item.name), ` · ${untilText(item)}`))));
 }
 
-function goalRow(date) {
+// The window to the beach, with the way to the goal on its sill
+function beachWindow(date) {
   const { profile } = state;
   const left = daysBetween(date, profile.target_date);
-  const { total, lost, percent } = weightProgress(profile, currentWeight());
+  const { total, lost } = weightProgress(profile, currentWeight());
   const days = left > 1 ? `נשארו ${left} ימים` : left === 1 ? 'נשאר יום אחד' : left === 0 ? 'היום תאריך היעד' : 'תאריך היעד עבר';
   const weight = lost >= 0 ? `ירדתי ${lost} מתוך ${total} ק"ג` : `${-lost} ק"ג מעל המשקל ההתחלתי`;
-  return h('section', { class: 'card goal', 'aria-label': 'היעד שלי' },
-    h('div', { class: 'spread' }, h('strong', {}, days), h('span', {}, weight)),
-    progressBar(percent, false, 'ההתקדמות ליעד המשקל'));
-}
-
-function targets(day) {
-  const totals = dayTotals(day.food_log);
-  const card = (name, eaten, target, unit) => {
-    const state = progress(eaten, target);
-    return h('section', { class: 'card target' },
-      h('h2', { class: 'h3' }, name),
-      h('p', { class: 'number' }, `${Math.round(eaten).toLocaleString('he-IL')} / ${target.toLocaleString('he-IL')}${unit}`),
-      h('p', { class: state.over ? 'small over-text' : 'small' }, state.over ? `חריגה של ${-state.left}` : `נשארו ${state.left}`),
-      progressBar(state.percent, state.over, name));
-  };
-  return h('div', { class: 'two', 'aria-live': 'polite' },
-    card('קלוריות', totals.calories, state.profile.calorie_target, ''),
-    proteinCard(card, totals.protein));
+  return h('section', { 'aria-label': 'היעד שלי' },
+    h('div', { class: 'window' }, h('img', { src: 'images/window.webp', alt: '' })),
+    h('p', { class: 'sill' }, h('strong', {}, days), h('strong', {}, weight)));
 }
 
 // Eating more protein than the target is fine, so it is not shown as going over
-function proteinCard(card, eaten) {
-  const target = state.profile.protein_target;
-  if (eaten <= target) return card('חלבון', eaten, target, ' ג׳');
-  return h('section', { class: 'card target' },
-    h('h2', { class: 'h3' }, 'חלבון'),
-    h('p', { class: 'number' }, `${Math.round(eaten)} / ${target} ג׳`),
-    h('p', { class: 'small' }, '✓ הגעת ליעד'),
-    progressBar(100, false, 'חלבון'));
+function numbers(day) {
+  const totals = dayTotals(day.food_log);
+  const { calorie_target: target, protein_target: proteinTarget } = state.profile;
+  const { over, left } = progress(totals.calories, target);
+  const count = Math.abs(left).toLocaleString('he-IL');
+  const goal = target.toLocaleString('he-IL');
+  const protein = Math.round(totals.protein);
+  return h('section', { class: 'numbers', 'aria-live': 'polite', 'aria-label': 'קלוריות וחלבון' },
+    h('p', { class: 'sr-only' }, `${over ? 'חריגה של' : 'נשארו'} ${count} קלוריות מתוך ${goal}. ${protein} מתוך ${proteinTarget} גרם חלבון.`),
+    h('p', { class: 'calories', 'aria-hidden': 'true' }, h('span', { class: 'big-number' }, count), h('span', {}, h('span', {}, over ? 'חריגה' : 'נשארו'), h('span', {}, 'קלוריות'), h('span', {}, `${over ? 'מעל' : 'מתוך'} ${goal}`))),
+    h('p', { class: 'protein', 'aria-hidden': 'true' }, h('span', { class: 'middle-number' }, String(protein)), h('span', {}, `מתוך ${proteinTarget}`), h('span', {}, `גרם חלבון${protein >= proteinTarget ? ' ✓' : ''}`)));
 }
 
 // Before logging: the suggestion of the menu. After logging something else: only what was eaten.
-function mealCard(day, slot, cooking, change, draw) {
+function mealRow(day, slot, { cooking, isOpen, toggle, change, draw, onSaved }) {
   const meal = day.menu[slot.id];
   const entries = day.food_log.filter((entry) => entry.slot === slot.id);
   const own = entries.filter((entry) => entry.source !== 'menu' && entry.items.length);
@@ -113,7 +116,8 @@ function mealCard(day, slot, cooking, change, draw) {
   const replaced = isReplaced(day.food_log, slot.id);
   const isFree = entries.some((entry) => entry.free_meal);
 
-  const toggleMenu = () => change((next) => {
+  const save = (mutate) => { opened = undefined; return change(mutate); };
+  const toggleMenu = () => save((next) => {
     const index = next.food_log.findIndex((entry) => entry.slot === slot.id && entry.source === 'menu');
     if (index >= 0) next.food_log.splice(index, 1);
     else {
@@ -124,61 +128,68 @@ function mealCard(day, slot, cooking, change, draw) {
     }
   });
 
-  const skip = () => change((next) => {
+  const skip = () => save((next) => {
     next.food_log = addEntry(next.food_log, { id: crypto.randomUUID(), slot: slot.id, items: [], source: 'skipped', place: 'home', estimated: false, photo_path: null, time: new Date().toISOString() });
   });
-  const unskip = () => change((next) => { next.food_log = next.food_log.filter((entry) => entry.slot !== slot.id || entry.source !== 'skipped'); });
+  const unskip = () => save((next) => { next.food_log = next.food_log.filter((entry) => entry.slot !== slot.id || entry.source !== 'skipped'); });
 
-  const log = (file = null) => openLog({ date: day.date, slot: slot.id, file, replaces: ticked && !replaced, onSaved: draw });
+  const log = (file = null) => openLog({ date: day.date, slot: slot.id, file, replaces: ticked && !replaced, onSaved });
   const picker = h('input', {
     type: 'file', accept: 'image/*', hidden: true,
     onChange: () => { if (picker.files[0]) log(picker.files[0]); picker.value = ''; },
   });
   const list = own.sort(byTime).map((entry) => loggedEntry(day, entry, change, draw));
-  const free = weekday(day.date) === 6 && freeMeal(day, slot, isFree, change);
+  const free = weekday(day.date) === 6 && (isOpen || isFree) && freeMeal(day, slot, isFree, change);
 
   if (isSkipped(day.food_log, slot.id)) {
-    return h('article', { class: 'card meal' },
-      h('div', { class: 'spread meal-title' }, h('h3', {}, slot.name), h('span', {}, 'לא אכלתי')),
-      list,
-      h('button', { type: 'button', class: 'btn text', 'aria-label': `ביטול הדילוג, ${slot.name}`, onClick: unskip }, 'ביטול'));
+    return h('article', { class: 'meal' },
+      h('div', { class: 'meal-row meal-title' }, h('h3', { class: 'grow' }, slot.name), h('span', {}, 'לא אכלתי'),
+        h('button', { type: 'button', class: 'btn text', 'aria-label': `ביטול הדילוג, ${slot.name}`, onClick: unskip }, 'ביטול')),
+      list);
   }
 
   if (replaced) {
-    return h('article', { class: 'card meal' },
-      h('div', { class: 'spread meal-title' }, h('h3', {}, slot.name), h('span', { class: 'done' }, '✓ בוצע')),
+    return h('article', { class: 'meal' },
+      h('div', { class: 'meal-row meal-title' },
+        h('button', { type: 'button', class: 'meal-name', 'aria-label': `${slot.name}, בוצע. אפשרויות`, 'aria-expanded': String(isOpen), onClick: toggle }, h('h3', {}, slot.name)),
+        h('span', { class: 'flower' })),
       list,
-      h('div', { class: 'meal-row add-more' },
-        h('button', { type: 'button', class: 'btn text', 'aria-label': `להוסיף עוד, ${slot.name}`, onClick: () => log() }, '+ להוסיף עוד'),
-        fridgeButton(day, slot, draw),
-        iconButton('camera', `לצלם עוד, ${slot.name}`, () => picker.click()), picker),
+      isOpen && h('div', { class: 'actions' },
+        action('להוסיף עוד', `להוסיף עוד, ${slot.name}`, () => log()),
+        action('לצלם', `לצלם עוד, ${slot.name}`, () => picker.click()),
+        fridgeButton(day, slot, onSaved), picker),
       free);
   }
 
-  return h('article', { class: 'card meal' },
+  const image = meal && mealPicture(meal.name);
+  return h('article', { class: isOpen ? 'meal open' : 'meal' },
     h('div', { class: 'meal-row' },
-      meal
-        ? h('button', { type: 'button', class: 'meal-name', 'aria-label': `${slot.name}: ${meal.name}. הוראות הכנה`, onClick: () => openMeal(meal.id) },
-          h('h3', {}, slot.name), h('span', {}, meal.name), h('small', {}, `${meal.calories} קלוריות · ${meal.protein} גרם חלבון`),
-          cooking && h('small', {}, h('span', { class: 'tag' }, cooking)))
-        : h('div', { class: 'meal-name' }, h('h3', {}, slot.name), h('span', {}, 'אין ארוחה בתפריט')),
-      meal && h('span', { class: 'check-area' }, checkbox(`אכלתי: ${meal.name}`, ticked, toggleMenu)),
-      iconButton('write', `לכתוב מה אכלתי, ${slot.name}`, () => log()),
-      iconButton('camera', `לצלם מה אכלתי, ${slot.name}`, () => picker.click()),
-      picker),
-    ticked && h('div', { class: 'swap-row' }, timeButton(day, tick, meal?.name ?? slot.name, change)),
-    !ticked && !isFree && h('div', { class: 'swap-row' },
-      meal && swapButton(day.date, slot, meal, [], draw),
-      h('button', { type: 'button', class: 'btn text', 'aria-label': `לא אכלתי, ${slot.name}`, onClick: skip }, 'לא אכלתי'),
-      fridgeButton(day, slot, draw)),
+      h('button', { type: 'button', class: 'meal-name with-picture', 'aria-label': `${slot.name}: ${meal?.name ?? 'אין ארוחה בתפריט'}. אפשרויות`, 'aria-expanded': String(isOpen), onClick: toggle },
+        image && h('img', { class: 'meal-picture', src: image, alt: '' }),
+        h('span', { class: 'grow' }, h('h3', {}, slot.name), h('span', {}, meal?.name ?? 'אין ארוחה בתפריט'),
+          meal && h('small', {}, nutrition(meal)),
+          cooking && h('small', {}, h('span', { class: 'tag' }, cooking)))),
+      meal && h('span', { class: 'check-area' }, checkbox(`אכלתי: ${meal.name}`, ticked, toggleMenu))),
+    isOpen && h('div', { class: 'actions' },
+      action('לכתוב', `לכתוב מה אכלתי, ${slot.name}`, () => log()),
+      action('לצלם', `לצלם מה אכלתי, ${slot.name}`, () => picker.click()), picker,
+      !ticked && !isFree && [
+        meal && swapButton(day.date, slot, meal, [], draw),
+        fridgeButton(day, slot, onSaved),
+        action('לא אכלתי', `לא אכלתי, ${slot.name}`, skip)]),
+    (ticked || (isOpen && meal)) && h('div', { class: 'meal-links' },
+      isOpen && meal && h('button', { type: 'button', class: 'btn text', 'aria-label': `הוראות הכנה: ${meal.name}`, onClick: () => openMeal(meal.id) }, 'הוראות הכנה'),
+      ticked && h('span', {}, 'נאכל ב-', timeButton(day, tick, meal?.name ?? slot.name, change))),
     list,
     free);
 }
 
-const fridgeButton = (day, slot, draw) =>
-  h('button', { type: 'button', class: 'btn text', 'aria-label': `מהמקרר, ${slot.name}`, onClick: () => openPortions(day.date, slot, draw) }, 'מהמקרר');
+const action = (text, label, onClick) => h('button', { type: 'button', class: 'action', 'aria-label': label, onClick }, text);
 
-// Meals beyond the four of the menu: each one has a card, and they count like any other food
+const fridgeButton = (day, slot, draw) =>
+  action('מהמקרר', `מהמקרר, ${slot.name}`, () => openPortions(day.date, slot, draw));
+
+// Meals beyond the four of the menu: each one has a row, and they count like any other food
 function extraMeals(day, change, draw) {
   const log = (file = null) => openLog({ date: day.date, slot: EXTRA.id, file, onSaved: draw });
   const picker = h('input', {
@@ -186,13 +197,13 @@ function extraMeals(day, change, draw) {
     onChange: () => { if (picker.files[0]) log(picker.files[0]); picker.value = ''; },
   });
   return [
-    ...day.food_log.filter((entry) => entry.slot === EXTRA.id).sort(byTime).map((entry) => h('article', { class: 'card meal' },
-      h('div', { class: 'spread meal-title' }, h('h3', {}, EXTRA.name), h('span', { class: 'done' }, '✓ בוצע')),
+    ...day.food_log.filter((entry) => entry.slot === EXTRA.id).sort(byTime).map((entry) => h('article', { class: 'meal' },
+      h('div', { class: 'meal-row meal-title' }, h('h3', { class: 'grow' }, EXTRA.name), h('span', { class: 'flower' })),
       loggedEntry(day, entry, change, draw))),
-    h('div', { class: 'card meal-row add-meal' },
-      h('button', { type: 'button', class: 'btn text', onClick: () => log() }, '+ הוספת ארוחה'),
-      fridgeButton(day, EXTRA, draw),
-      iconButton('camera', 'לצלם ארוחה נוספת', () => picker.click()), picker),
+    h('div', { class: 'meal-row add-meal' },
+      h('button', { type: 'button', class: 'btn text grow', onClick: () => log() }, '+ הוספת ארוחה'),
+      action('לצלם', 'לצלם ארוחה נוספת', () => picker.click()), picker,
+      fridgeButton(day, EXTRA, draw)),
   ];
 }
 
@@ -233,7 +244,9 @@ function loggedEntry(day, entry, change, draw) {
       await draw();
     }
   };
+  const image = entry.slot !== DRINK.id && names && mealPicture(entry.items[0].name);
   return h('div', { class: 'logged' },
+    image && h('img', { class: 'small-picture', src: image, alt: '' }),
     h('button', { type: 'button', class: 'meal-name', 'aria-label': `תיקון: ${names}`, onClick: () => openLog({ date: day.date, slot: entry.slot, entry, onSaved: draw }) },
       h('span', {}, names),
       h('small', {}, `${sum.calories} קלוריות · ${sum.protein} גרם חלבון · ${entry.place === 'out' ? 'בחוץ' : 'בבית'} `, entry.estimated && h('span', { class: 'tag' }, 'הערכה'))),
