@@ -5,6 +5,7 @@
 /css
 /js/*
 !/js/calc.js
+!/js/coach.js
 /fonts
 /images
 /data/filters.json
