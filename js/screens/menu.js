@@ -66,16 +66,24 @@ function filterPills(draw) {
 function mealCard(day, slot, meal, canChange, draw) {
   const replaced = isReplaced(day.food_log, slot.id);
   const eaten = replaced || day.food_log.some((entry) => entry.slot === slot.id && entry.source === 'menu');
+  return h('article', { class: 'card meal meal-row' },
+    h('button', { type: 'button', class: 'meal-name', 'aria-label': `${slot.name}: ${meal.name}. הוראות הכנה`, onClick: () => openMeal(meal.id) },
+      h('h3', {}, slot.name), h('span', {}, meal.name), h('small', {}, nutrition(meal))),
+    canChange && (eaten ? h('span', { class: 'done small' }, replaced ? '✓ תועד אוכל אחר' : '✓ נאכל') : swapButton(day.date, slot, meal, filters, draw)));
+}
+
+// Also used in "My day", without the filters, because they are not shown there
+export function swapButton(date, slot, meal, chosenFilters, draw) {
   const replace = async () => {
-    const week = Array.from({ length: 7 }, (_, index) => addDays(weekStart(day.date), index));
-    const menus = await Promise.all(week.map((date) => getDay(date)));
-    const next = findReplacement(state.meals, meal, slot.id, filters, menus.map(({ menu }) => menu[slot.id]?.id));
-    if (!next) {
-      toast(filters.length ? 'אין ארוחה דומה שמתאימה למסננים. אפשר לבטל מסנן ולנסות שוב.' : 'אין כרגע ארוחה אחרת עם קלוריות דומות.', true);
-      return;
-    }
     try {
-      await setMeal(day.date, slot.id, next);
+      const week = Array.from({ length: 7 }, (_, index) => addDays(weekStart(date), index));
+      const menus = await Promise.all(week.map((other) => getDay(other)));
+      const next = findReplacement(state.meals, meal, slot.id, chosenFilters, menus.map(({ menu }) => menu[slot.id]?.id));
+      if (!next) {
+        toast(chosenFilters.length ? 'אין ארוחה דומה שמתאימה למסננים. אפשר לבטל מסנן ולנסות שוב.' : 'אין כרגע ארוחה אחרת עם קלוריות דומות.', true);
+        return;
+      }
+      await setMeal(date, slot.id, next);
       toast(`הוחלף ל${next.name}`);
     } catch (error) {
       console.error(error);
@@ -84,10 +92,7 @@ function mealCard(day, slot, meal, canChange, draw) {
     await draw();
   };
   const button = h('button', { type: 'button', class: 'swap', 'aria-label': `החליפי, ${slot.name}`, onClick: () => busy(button, replace) }, icon('swap'), 'החליפי');
-  return h('article', { class: 'card meal meal-row' },
-    h('button', { type: 'button', class: 'meal-name', 'aria-label': `${slot.name}: ${meal.name}. הוראות הכנה`, onClick: () => openMeal(meal.id) },
-      h('h3', {}, slot.name), h('span', {}, meal.name), h('small', {}, nutrition(meal))),
-    canChange && (eaten ? h('span', { class: 'done small' }, replaced ? '✓ תועד אוכל אחר' : '✓ נאכל') : button));
+  return button;
 }
 
 export function openMeal(id) {

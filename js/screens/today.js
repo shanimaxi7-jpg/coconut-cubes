@@ -2,7 +2,7 @@ import { SLOTS, addEntry, dayTotals, daysBetween, isReplaced, progress, sumItems
 import { currentWeight, getDay, removeFile, state, updateDay } from '../data.js';
 import { checkbox, h, icon, iconButton, openSheet, progressBar, redraw, saveFailed } from '../ui.js';
 import { openLog } from './log.js';
-import { openMeal } from './menu.js';
+import { openMeal, swapButton } from './menu.js';
 import { openSweet } from './sweet.js';
 import { workoutBody } from './workouts.js';
 
@@ -125,6 +125,7 @@ function mealCard(day, slot, change, draw) {
       iconButton('write', `לכתוב מה אכלתי, ${slot.name}`, () => log()),
       iconButton('camera', `לצלם מה אכלתי, ${slot.name}`, () => picker.click()),
       picker),
+    meal && !ticked && h('div', { class: 'swap-row' }, swapButton(day.date, slot, meal, [], draw)),
     list,
     free);
 }
