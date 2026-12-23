@@ -6,6 +6,9 @@ export const SLOTS = [
   { id: 'snack', name: 'ביניים' },
   { id: 'dinner', name: 'ערב' },
 ];
+// A meal beyond the usual four. Each entry in this slot is a meal of its own, and the menu never fills it.
+export const EXTRA = { id: 'extra', name: 'ארוחה נוספת' };
+export const slotName = (id) => [...SLOTS, EXTRA].find((slot) => slot.id === id)?.name ?? '';
 // Body measurements in centimetres
 export const MEASURES = [
   { id: 'navel', name: 'פופיק' },
@@ -25,6 +28,18 @@ export const planDays = (start, planStart) =>
   Array.from({ length: 7 }, (_, index) => addDays(start, index)).filter((date) => !planStart || date >= planStart);
 export const daysBetween = (from, to) => Math.round((Date.parse(to) - Date.parse(from)) / 86400000);
 export const shortDate = (iso) => `${Number(iso.slice(8))}.${Number(iso.slice(5, 7))}`;
+
+// ---- Times: saved in UTC, shown and typed as "HH:MM" in Israel ----
+
+export const timeText = (time) => new Date(time).toLocaleTimeString('en-GB', { timeZone: 'Asia/Jerusalem', hour: '2-digit', minute: '2-digit' });
+
+export function timeOn(date, text) {
+  const typed = Date.parse(`${date}T${text}:00Z`);
+  const offset = (time) => Date.parse(`${new Date(time).toLocaleString('sv-SE', { timeZone: 'Asia/Jerusalem' }).replace(' ', 'T')}Z`) - time;
+  return new Date(typed - offset(typed - offset(typed))).toISOString();
+}
+
+export const byTime = (a, b) => Date.parse(a.time) - Date.parse(b.time);
 
 export const round1 = (value) => Math.round(value * 10) / 10;
 

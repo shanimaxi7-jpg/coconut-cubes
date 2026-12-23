@@ -1,10 +1,10 @@
 // The panel for logging food: writing, photo, estimate card, correction and manual entry
-import { SLOTS, addEntry, sumItems } from '../calc.js';
-import { photoUrl, removeFile, updateDay, uploadPhoto } from '../data.js';
+import { EXTRA, SLOTS, addEntry, slotName, sumItems, timeOn, timeText } from '../calc.js';
+import { photoUrl, removeFile, state, updateDay, uploadPhoto } from '../data.js';
 import { askAi, shrinkPhoto } from '../ai.js';
+import { nutrition } from '../meal-view.js';
 import { busy, field, h, iconButton, numberInput, openSheet, readNumber, saveFailed, toast } from '../ui.js';
 
-const slotName = (slot) => SLOTS.find((item) => item.id === slot).name;
 const emptyItem = () => ({ name: '', amount: '', calories: null, protein: null });
 
 export function openLog({ date, slot, entry = null, file = null, replaces = false, onSaved }) {
@@ -37,8 +37,24 @@ export function openLog({ date, slot, entry = null, file = null, replaces = fals
       h('form', { class: 'stack', onSubmit: submit },
         field('מה אכלת?', input, 'כדאי לכתוב גם כמויות'),
         h('button', { type: 'submit', class: 'btn' }, 'הערכת קלוריות')),
-      h('button', { type: 'button', class: 'btn second', onClick: () => { draft.text = input.value.trim(); showManual(); } }, 'הזנה ידנית'));
+      h('button', { type: 'button', class: 'btn second', onClick: () => { draft.text = input.value.trim(); showManual(); } }, 'הזנה ידנית'),
+      slot === EXTRA.id && h('button', { type: 'button', class: 'btn second', onClick: showMeals }, 'בחירה מהארוחות שלי'));
     input.focus();
+  }
+
+  // An extra meal can also be one of the meals of the menu
+  function showMeals() {
+    const pick = (meal) => {
+      draft.source = 'bank';
+      draft.estimated = true;
+      showItems([{ name: meal.name, amount: 'מנה', calories: meal.calories, protein: meal.protein }]);
+    };
+    show(
+      SLOTS.map(({ id, name }) => h('details', {}, h('summary', {}, name),
+        h('ul', { class: 'rows' }, state.meals.filter((meal) => meal.meal_type === id).map((meal) =>
+          h('li', {}, h('button', { type: 'button', class: 'meal-name', onClick: () => pick(meal) },
+            h('span', { class: 'strong' }, meal.name), h('small', {}, nutrition(meal)))))))),
+      h('button', { type: 'button', class: 'btn second', onClick: () => showWrite() }, 'חזרה'));
   }
 
   function showManual() {
@@ -138,17 +154,22 @@ export function openLog({ date, slot, entry = null, file = null, replaces = fals
       h('button', { type: 'button', class: 'pill', 'aria-pressed': String(draft.place === id), onClick: () => { draft.place = id; drawPlace(); } }, draft.place === id ? `✓ ${name}` : name)));
     drawPlace();
 
+    const shownTime = timeText(entry?.time ?? new Date());
+    const time = h('input', { type: 'time', required: true });
+    time.value = shownTime;
+
     const saveButton = h('button', { type: 'submit', class: 'btn' }, 'שמירה');
     const save = (event) => {
       event.preventDefault();
       if (!rows.length) { toast('צריך להשאיר מאכל אחד לפחות.', true); return; }
       busy(saveButton, async () => {
         const fields = { items: rows.map((row) => row.read()), place: draft.place, source: draft.source, estimated: draft.estimated, photo_path: draft.photoPath };
+        if (!entry || time.value !== shownTime) fields.time = timeOn(date, time.value);
         try {
           await updateDay(date, (day) => {
             const existing = entry && day.food_log.find((item) => item.id === entry.id);
             if (existing) Object.assign(existing, fields);
-            else day.food_log = addEntry(day.food_log, { id: newId, slot, ...fields, time: new Date().toISOString() });
+            else day.food_log = addEntry(day.food_log, { id: newId, slot, ...fields });
           });
           draft.saved = true;
           dialog.close();
@@ -168,7 +189,7 @@ export function openLog({ date, slot, entry = null, file = null, replaces = fals
       draft.estimated && h('p', {}, h('span', { class: 'tag' }, 'הערכה'), ' המספרים משוערים. אפשר לתקן לפני השמירה.'),
       list,
       h('button', { type: 'button', class: 'btn text', onClick: () => addRow(emptyItem()) }, '+ עוד מאכל'),
-      total, place,
+      total, field('מתי אכלת?', time), place,
       replaces && h('p', { class: 'small' }, 'הרישום יבוא במקום הארוחה שסימנת מהתפריט.'),
       h('div', { class: 'two' }, saveButton, h('button', { type: 'button', class: 'btn cancel', onClick: () => dialog.close() }, 'ביטול'))));
   }

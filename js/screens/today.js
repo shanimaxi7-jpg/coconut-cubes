@@ -1,6 +1,6 @@
-import { SLOTS, addEntry, dayTotals, daysBetween, isReplaced, isSkipped, progress, sumItems, today, weekday, weightProgress } from '../calc.js';
+import { EXTRA, SLOTS, addEntry, byTime, dayTotals, daysBetween, isReplaced, isSkipped, progress, sumItems, timeOn, timeText, today, weekday, weightProgress } from '../calc.js';
 import { currentWeight, getDay, removeFile, state, updateDay } from '../data.js';
-import { checkbox, h, icon, iconButton, openSheet, progressBar, redraw, saveFailed } from '../ui.js';
+import { checkbox, field, h, icon, iconButton, openSheet, progressBar, redraw, saveFailed } from '../ui.js';
 import { urgentItems } from '../kitchen.js';
 import { untilText } from './kitchen.js';
 import { openLog } from './log.js';
@@ -20,7 +20,7 @@ export async function renderToday() {
       goalRow(date),
       targets(day),
       eatFirst(),
-      h('section', { class: 'stack small-gap', 'aria-label': 'ארוחות היום' }, SLOTS.map((slot) => mealCard(day, slot, change, draw))),
+      h('section', { class: 'stack small-gap', 'aria-label': 'ארוחות היום' }, SLOTS.map((slot) => mealCard(day, slot, change, draw)), extraMeals(day, change, draw)),
       h('section', { class: 'card stack' }, workoutBody(day, change)),
       makeupCard(day, change),
       h('button', { type: 'button', class: 'btn sweet', onClick: () => openSweet(date, draw) }, icon('sweet'), 'בא לי מתוק'),
@@ -96,7 +96,8 @@ function mealCard(day, slot, change, draw) {
   const meal = day.menu[slot.id];
   const entries = day.food_log.filter((entry) => entry.slot === slot.id);
   const own = entries.filter((entry) => entry.source !== 'menu' && entry.items.length);
-  const ticked = entries.some((entry) => entry.source === 'menu');
+  const tick = entries.find((entry) => entry.source === 'menu');
+  const ticked = Boolean(tick);
   const replaced = isReplaced(day.food_log, slot.id);
   const isFree = entries.some((entry) => entry.free_meal);
 
@@ -121,7 +122,7 @@ function mealCard(day, slot, change, draw) {
     type: 'file', accept: 'image/*', hidden: true,
     onChange: () => { if (picker.files[0]) log(picker.files[0]); picker.value = ''; },
   });
-  const list = own.map((entry) => loggedEntry(day, entry, change, draw));
+  const list = own.sort(byTime).map((entry) => loggedEntry(day, entry, change, draw));
   const free = weekday(day.date) === 6 && freeMeal(day, slot, isFree, change);
 
   if (isSkipped(day.food_log, slot.id)) {
@@ -151,11 +152,50 @@ function mealCard(day, slot, change, draw) {
       iconButton('write', `לכתוב מה אכלתי, ${slot.name}`, () => log()),
       iconButton('camera', `לצלם מה אכלתי, ${slot.name}`, () => picker.click()),
       picker),
+    ticked && h('div', { class: 'swap-row' }, timeButton(day, tick, meal?.name ?? slot.name, change)),
     !ticked && !isFree && h('div', { class: 'swap-row' },
       meal && swapButton(day.date, slot, meal, [], draw),
       h('button', { type: 'button', class: 'btn text', 'aria-label': `לא אכלתי, ${slot.name}`, onClick: skip }, 'לא אכלתי')),
     list,
     free);
+}
+
+// Meals beyond the four of the menu: each one has a card, and they count like any other food
+function extraMeals(day, change, draw) {
+  const log = (file = null) => openLog({ date: day.date, slot: EXTRA.id, file, onSaved: draw });
+  const picker = h('input', {
+    type: 'file', accept: 'image/*', hidden: true,
+    onChange: () => { if (picker.files[0]) log(picker.files[0]); picker.value = ''; },
+  });
+  return [
+    ...day.food_log.filter((entry) => entry.slot === EXTRA.id).sort(byTime).map((entry) => h('article', { class: 'card meal' },
+      h('div', { class: 'spread meal-title' }, h('h3', {}, EXTRA.name), h('span', { class: 'done' }, '✓ בוצע')),
+      loggedEntry(day, entry, change, draw))),
+    h('div', { class: 'card meal-row add-meal' },
+      h('button', { type: 'button', class: 'btn text', onClick: () => log() }, '+ הוספת ארוחה'),
+      iconButton('camera', 'לצלם ארוחה נוספת', () => picker.click()), picker),
+  ];
+}
+
+// The time a meal was marked. It can be changed to the time it was really eaten.
+function timeButton(day, entry, name, change) {
+  const text = timeText(entry.time);
+  const edit = () => {
+    const input = h('input', { type: 'time', required: true });
+    input.value = text;
+    const save = async (event) => {
+      event.preventDefault();
+      dialog.close();
+      await change((next) => {
+        const saved = next.food_log.find((item) => item.id === entry.id);
+        if (saved) saved.time = timeOn(day.date, input.value);
+      });
+    };
+    const dialog = openSheet('מתי אכלת?', h('form', { class: 'stack', onSubmit: save }, h('p', {}, name), field('שעה', input),
+      h('div', { class: 'two' }, h('button', { type: 'submit', class: 'btn' }, 'שמירה'),
+        h('button', { type: 'button', class: 'btn cancel', onClick: () => dialog.close() }, 'ביטול'))));
+  };
+  return h('button', { type: 'button', class: 'btn text', 'aria-label': `${name}, נאכל בשעה ${text}. שינוי השעה`, onClick: edit }, text);
 }
 
 function loggedEntry(day, entry, change, draw) {
@@ -169,6 +209,7 @@ function loggedEntry(day, entry, change, draw) {
     h('button', { type: 'button', class: 'meal-name', 'aria-label': `תיקון: ${names}`, onClick: () => openLog({ date: day.date, slot: entry.slot, entry, onSaved: draw }) },
       h('span', {}, names),
       h('small', {}, `${sum.calories} קלוריות · ${sum.protein} גרם חלבון · ${entry.place === 'out' ? 'בחוץ' : 'בבית'} `, entry.estimated && h('span', { class: 'tag' }, 'הערכה'))),
+    timeButton(day, entry, names, change),
     iconButton('trash', `מחיקה: ${names}`, () => {
       const dialog = openSheet('למחוק את הרישום?', h('div', { class: 'stack' }, h('p', {}, names),
         h('div', { class: 'two' },

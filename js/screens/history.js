@@ -1,5 +1,5 @@
 // Past days: a list, and one day in a panel with its food, photos, workout, weight and chat
-import { DAY_NAMES, MEASURES, SLOTS, dayTotals, didSomething, eatenEntries, physioDone, shortDate, sumItems, today, weekday, workoutDone } from '../calc.js';
+import { DAY_NAMES, EXTRA, MEASURES, SLOTS, byTime, dayTotals, didSomething, eatenEntries, physioDone, shortDate, sumItems, timeText, today, weekday, workoutDone } from '../calc.js';
 import { getDay, photoUrl, state } from '../data.js';
 import { nutrition } from '../meal-view.js';
 import { h, icon, openSheet, redraw } from '../ui.js';
@@ -43,7 +43,7 @@ async function openDay(date) {
       h('p', { class: 'strong' }, nutrition(roundTotals(dayTotals(day.food_log)))),
       day.weight !== null && h('p', {}, `שקילה: ${day.weight} ק"ג`),
       hasMeasurements(day) && h('p', {}, `היקפים: ${measurementsText(day.measurements)}`),
-      ...SLOTS.map((slot) => meal(slot, eatenEntries(day.food_log).filter((entry) => entry.slot === slot.id))),
+      ...[...SLOTS, EXTRA].map((slot) => meal(slot, eatenEntries(day.food_log).filter((entry) => entry.slot === slot.id).sort(byTime))),
       workout(day),
       physioCount(day) > 0 && h('p', {}, physioText(day)),
       day.chat.length > 0 && h('details', {}, h('summary', {}, 'השיחה בצ׳אט'),
@@ -59,7 +59,7 @@ const roundTotals = ({ calories, protein }) => ({ calories: Math.round(calories)
 function meal(slot, entries) {
   if (!entries.length) return null;
   return h('section', {}, h('h3', {}, slot.name), entries.map((entry) => h('div', {},
-    h('p', {}, entry.items.map((item) => item.name).join(', ') || (entry.source === 'skipped' ? 'לא אכלתי' : 'ארוחה חופשית'), ' ',
+    h('p', {}, entry.source !== 'skipped' && `${timeText(entry.time)} · `, entry.items.map((item) => item.name).join(', ') || (entry.source === 'skipped' ? 'לא אכלתי' : 'ארוחה חופשית'), ' ',
       entry.items.length > 0 && h('small', {}, `(${nutrition(roundTotals(sumItems(entry.items)))})`), ' ',
       entry.estimated && h('span', { class: 'tag' }, 'הערכה'), ' ',
       entry.free_meal && h('span', { class: 'tag' }, 'לא נספר')),
@@ -67,7 +67,7 @@ function meal(slot, entries) {
 }
 
 function photo(path, name) {
-  const image = h('img', { class: 'photo', alt: `התמונה של ארוחת ${name}` });
+  const image = h('img', { class: 'photo', alt: `התמונה של הארוחה: ${name}` });
   photoUrl(path).then((url) => { image.src = url; }, () => image.replaceWith(h('small', {}, 'התמונה לא נטענה.')));
   return image;
 }

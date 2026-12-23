@@ -1,5 +1,5 @@
 // Describes the day to the model. All the numbers are calculated here and not by the model.
-import { DAY_NAMES, SLOTS, addDays, dayTotals, eatenEntries, isReplaced, isSkipped, menuForDate, sumItems, weekday } from '../js/calc.js';
+import { DAY_NAMES, SLOTS, addDays, dayTotals, eatenEntries, isReplaced, isSkipped, menuForDate, slotName, sumItems, timeText, weekday } from '../js/calc.js';
 
 export const caloriesLeft = ({ profile, day }) => Math.round(profile.calorie_target - dayTotals(day.food_log).calories);
 
@@ -41,11 +41,9 @@ export const describeRules = (profile) => (profile.food_rules ? `העדפות ה
 
 export const describeExercises = (exercises) => `תרגילים מוכרים (exercise_id: שם): ${Object.entries(exercises).map(([id, { name }]) => `${id}: ${name}`).join(', ')}.`;
 
-const slotName = (id) => SLOTS.find((slot) => slot.id === id)?.name ?? '';
-
 function describeEntry(entry) {
   const { calories, protein } = sumItems(entry.items);
-  return `${slotName(entry.slot)}: ${entry.items.map((item) => item.name).join(', ')} (${calories} קלוריות, ${protein} גרם חלבון${entry.free_meal ? ', ארוחה חופשית שלא נספרת' : ''})`;
+  return `${slotName(entry.slot)}${entry.time ? ` בשעה ${timeText(entry.time)}` : ''}: ${entry.items.map((item) => item.name).join(', ')} (${calories} קלוריות, ${protein} גרם חלבון${entry.free_meal ? ', ארוחה חופשית שלא נספרת' : ''})`;
 }
 
 const describeMenu = (menu) => SLOTS.filter(({ id }) => menu[id])
