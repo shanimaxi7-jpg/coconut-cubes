@@ -49,17 +49,43 @@ export function workoutBody(day, change, { full = false, locked = false } = {}) 
     h('div', {}, h('h3', {}, full ? workout.title : 'האימון של היום'), !full && h('span', {}, [workout.title, workout.extra].filter(Boolean).join(' + '))));
   return [
     heading,
-    locked && h('p', { class: 'small' }, 'אפשר לסמן ולרשום כשהיום מגיע.'),
+    locked && h('p', { class: 'small' }, 'זו התוכנית. מה שעשית בפועל, גם יותר או פחות, רושמים כשהיום מגיע.'),
     ...workout.exercises.map((exercise, index) => exerciseRow(day, exercise, index, change, locked)),
-    workout.extra && h('label', { class: 'exercise' },
-      h('span', { class: 'meal-name' }, workout.extra),
-      h('span', { class: 'check-area' }, checkbox(workout.extra, workout.extra_done, () => change((next) => { next.workout.extra_done = !workout.extra_done; }), { disabled: locked }))),
-    workout.walk && walkForm(workout, change, locked),
-    workout.yoga && h('label', { class: 'exercise' },
-      h('span', { class: 'meal-name' }, 'עשיתי יוגה'),
-      h('span', { class: 'check-area' }, checkbox('עשיתי יוגה', workout.yoga.done, () => change((next) => { next.workout.yoga.done = !workout.yoga.done; }), { disabled: locked }))),
+    workout.extra && timedRow({
+      name: workout.extra, minutes: Number.parseInt(workout.extra, 10) || null, done: workout.extra_done, locked,
+      save: (minutes, done) => change(({ workout: next }) => {
+        next.extra_done = done;
+        if (minutes) next.extra = next.extra.replace(/^\d+/, String(minutes));
+      }),
+    }),
+    workout.walk && (locked ? plannedWalk(workout.walk) : walkForm(workout, change)),
+    workout.yoga && timedRow({
+      name: 'יוגה', note: workout.yoga.minutes ? `${workout.yoga.minutes} דקות` : null, minutes: workout.yoga.minutes ?? null, done: workout.yoga.done, locked,
+      save: (minutes, done) => change(({ workout: next }) => { next.yoga = { done, minutes }; }),
+    }),
   ].filter(Boolean);
 }
+
+// Something that is measured in minutes: a tap on the name changes how long it really took
+function timedRow({ name, note, minutes, done, locked, save }) {
+  const open = () => {
+    const input = numberInput(minutes, { min: '1', max: '600', step: '1', required: true, inputmode: 'numeric' });
+    const button = h('button', { type: 'submit', class: 'btn' }, 'שמירה וסימון וי');
+    const submit = (event) => {
+      event.preventDefault();
+      busy(button, async () => { if (await save(readNumber(input), true)) dialog.close(); });
+    };
+    const dialog = openSheet(name, h('form', { class: 'stack', onSubmit: submit }, field('כמה דקות עשית', input), button));
+  };
+  return h('div', { class: 'exercise' },
+    h('button', { type: 'button', class: 'meal-name', disabled: locked, 'aria-label': `${[name, note].filter(Boolean).join(', ')}. שינוי הדקות`, onClick: open },
+      h('span', { class: 'strong' }, name), note && h('small', {}, note), !locked && h('small', {}, 'לחיצה כאן לשינוי הדקות')),
+    h('span', { class: 'check-area' }, checkbox(`ביצעתי: ${name}`, done, () => save(minutes, !done), { disabled: locked })));
+}
+
+// A coming day shows the plan as text, because fields that cannot be changed look broken
+const plannedWalk = ({ minutes, incline }) =>
+  h('p', {}, ['מתוכנן', minutes && `${minutes} דקות`, incline && `שיפוע ${incline}`].filter(Boolean).join(' · '));
 
 // An exercise that was added in the chat is not in the file, so it carries its own name
 const exerciseInfo = (exercise) => state.exercises[exercise.exercise_id] ?? { name: exercise.name };
@@ -103,15 +129,15 @@ function openExercise(exercise, index, info, change) {
     button));
 }
 
-function walkForm(workout, change, locked) {
+function walkForm(workout, change) {
   const { walk } = workout;
   const inputs = {
-    minutes: numberInput(walk.minutes, { max: '600', disabled: locked }),
-    speed: numberInput(walk.speed, { max: '30', disabled: locked }),
-    incline: numberInput(walk.incline, { max: '30', disabled: locked }),
-    calories: numberInput(walk.calories, { max: '3000', disabled: locked }),
+    minutes: numberInput(walk.minutes, { max: '600' }),
+    speed: numberInput(walk.speed, { max: '30' }),
+    incline: numberInput(walk.incline, { max: '30' }),
+    calories: numberInput(walk.calories, { max: '3000' }),
   };
-  const button = h('button', { type: 'submit', class: 'btn', disabled: locked }, walk.done ? 'עדכון ההליכה' : 'שמירת ההליכה');
+  const button = h('button', { type: 'submit', class: 'btn' }, walk.done ? 'עדכון ההליכה' : 'שמירת ההליכה');
   const save = (event) => {
     event.preventDefault();
     const values = Object.fromEntries(Object.entries(inputs).map(([name, input]) => [name, readNumber(input)]));
@@ -120,6 +146,7 @@ function walkForm(workout, change, locked) {
     });
   };
   return h('form', { class: 'stack', onSubmit: save },
+    h('p', { class: 'small' }, 'כתבי מה עשית בפועל. אפשר לשנות גם אחרי השמירה.'),
     h('div', { class: 'two' }, field('זמן (דקות)', inputs.minutes), field('מהירות (קמ"ש)', inputs.speed), field('שיפוע', inputs.incline), field('קלוריות', inputs.calories)),
     walk.done && h('p', { class: 'done' }, '✓ ההליכה נרשמה'),
     button,
