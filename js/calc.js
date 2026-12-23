@@ -137,10 +137,12 @@ export function weightProgress(profile, currentWeight) {
 
 // ---- Weekly menu ----
 
-const CALORIE_RANGE = 100;
+// A day never goes over the target. It aims at the 50 calories below it, and not lower than 100 below it.
+const CLOSE_BELOW = 50;
+const LOWEST_BELOW = 100;
 
-// Picks one meal of each type for every day. The daily sum stays within 100 calories of the
-// target. Inside that range it prefers meals that were not used this week or last week, and
+// Picks one meal of each type for every day. The daily sum comes up to the calorie
+// target and not over it. Inside that range it prefers meals that were not used this week or last week, and
 // then a day that is closer to the protein target. The best of several tries is kept, because
 // the last days of a week get only the meals that are left.
 export function buildWeek(meals, targets, previousWeek = []) {
@@ -176,10 +178,11 @@ function tryWeek(meals, targets, previousWeek) {
       const pick = [a, b, c, d];
       const calories = pick.reduce((sum, option) => sum + option.meal.calories, 0);
       const protein = pick.reduce((sum, option) => sum + option.meal.protein, 0);
-      const gap = Math.abs(calories - targets.calories);
+      const below = targets.calories - calories;
       const cost = pick.reduce((sum, option) => sum + option.cost, 0)
         + Math.max(0, targets.protein - protein) * 0.5
-        + (gap > CALORIE_RANGE ? 10000 + gap * 100 : 0);
+        + Math.max(0, below - CLOSE_BELOW)
+        + (below < 0 || below > LOWEST_BELOW ? 10000 + Math.abs(below) * 100 : 0);
       if (!best || cost < best.cost) best = { cost, pick };
     }
     for (const { meal } of best.pick) used.set(meal.id, (used.get(meal.id) ?? 0) + 1);
