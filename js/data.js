@@ -1,8 +1,9 @@
 // Reading and saving. Row Level Security limits every call to the signed-in user.
 import { supabase } from './supabase.js';
 import { DAYS } from './groceries.js';
+import { returnPortion, takePortion } from './kitchen.js';
 import { hold } from './update.js';
-import { SLOTS, addDays, goalReachedOn, isReplaced, menuForDate, planWeeks, today, weekStart, weekday, workoutForDate } from './calc.js';
+import { SLOTS, addDays, addEntry, goalReachedOn, isCookedAlready, isReplaced, menuForDate, planWeeks, today, weekStart, weekday, workoutForDate } from './calc.js';
 
 export const state = { userId: null, profile: null, meals: [], history: [], exercises: {}, loaded: false };
 
@@ -75,6 +76,27 @@ async function saveKitchen(change) {
     }
   }
   throw new Error('conflict');
+}
+
+// ---- Eating a ready portion from the fridge ----
+
+// The portion is taken first, so the last one cannot be eaten twice from two devices
+export async function eatPortion(date, slot, item) {
+  const id = crypto.randomUUID();
+  const { portions, ...box } = item;
+  await updateKitchen((kitchen) => takePortion(kitchen, item.id));
+  try {
+    await updateDay(date, (day) => {
+      if (day.food_log.some((entry) => entry.id === id)) return;
+      day.food_log = addEntry(day.food_log, {
+        id, slot, source: 'fridge', box, place: 'home', estimated: true, photo_path: null, time: new Date().toISOString(),
+        items: [{ name: item.name, amount: 'מנה', calories: item.calories, protein: item.protein ?? 0 }],
+      });
+    });
+  } catch (error) {
+    await updateKitchen((kitchen) => returnPortion(kitchen, box));
+    throw error;
+  }
 }
 
 // Runs once at a time, so two screens cannot build two different menus
@@ -197,9 +219,9 @@ export async function addMeal(slot, { name, calories, protein, ingredients, step
 // The menus of the coming seven days, without meals that were already eaten today
 export async function comingMenus() {
   const now = today();
-  const list = await Promise.all(Array.from({ length: DAYS }, (_, index) => getDay(addDays(now, index))));
-  return list.map((day) => Object.fromEntries(SLOTS
-    .filter(({ id }) => day.menu[id] && !isReplaced(day.food_log, id) && !day.food_log.some((entry) => entry.slot === id && entry.source === 'menu'))
+  const [yesterday, ...list] = await Promise.all(Array.from({ length: DAYS + 1 }, (_, index) => getDay(addDays(now, index - 1))));
+  return list.map((day, index) => Object.fromEntries(SLOTS
+    .filter(({ id }) => day.menu[id] && !isCookedAlready(list[index - 1] ?? yesterday, day, id, state.meals) && !isReplaced(day.food_log, id) && !day.food_log.some((entry) => entry.slot === id && entry.source === 'menu'))
     .map(({ id }) => [id, day.menu[id]])));
 }
 

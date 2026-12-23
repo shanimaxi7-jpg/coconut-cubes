@@ -1,4 +1,4 @@
-import { DAY_LETTERS, DAY_NAMES, SLOTS, addDays, findReplacements, isReplaced, isSkipped, planDays, shortDate, sumItems, today, weekStart, weekday } from '../calc.js';
+import { DAY_LETTERS, DAY_NAMES, SLOTS, addDays, findReplacements, isForTomorrow, isReadyFrom, isReplaced, isSkipped, planDays, shortDate, sumItems, today, weekStart, weekday } from '../calc.js';
 import { addMeal, getDay, setMeal, state } from '../data.js';
 import { atHome } from '../groceries.js';
 import { freshness } from '../kitchen.js';
@@ -7,6 +7,10 @@ import { nutrition, recipe } from '../meal-view.js';
 import { busy, field, h, icon, openSheet, redraw, saveFailed, toast, weekPicker } from '../ui.js';
 import { openShopping } from './shopping.js';
 import { keepDraft } from '../update.js';
+
+// Meals that are cooked once for two days
+export const READY = 'כבר מוכן מאתמול';
+export const DOUBLE = 'לבשל כפול, גם למחר';
 
 let selected = null;
 let filters = [];
@@ -24,8 +28,9 @@ export async function renderMenu() {
 
   const draw = async () => {
     const date = selected;
-    const day = await getDay(date);
+    const [before, day, after] = await Promise.all([-1, 0, 1].map((away) => getDay(addDays(date, away))));
     if (date !== selected) return;
+    const cooking = (slot) => (isReadyFrom(before, day, slot, state.meals, now) ? READY : isForTomorrow(day, after, slot, state.meals) ? DOUBLE : null);
     const shownWeek = weekStart(date);
     const dates = planDays(shownWeek, state.profile.start_date);
     const meals = SLOTS.map((slot) => ({ slot, meal: day.menu[slot.id] })).filter((item) => item.meal);
@@ -40,7 +45,7 @@ export async function renderMenu() {
         meals.length > 0 && h('p', {}, nutrition(sumItems(meals.map(({ meal }) => meal))))),
       date >= now && meals.length > 0 && filterPills(draw),
       ...(meals.length
-        ? meals.map(({ slot, meal }) => mealCard(day, slot, meal, date >= now, draw))
+        ? meals.map(({ slot, meal }) => mealCard(day, slot, meal, date >= now && cooking(slot.id), date >= now, draw))
         : [h('p', { class: 'card' }, 'אין תפריט ליום הזה.')]),
       date >= now && homeCard(date, draw),
       h('button', { type: 'button', class: 'card row-link', onClick: () => openShopping() }, icon('cart'), h('h2', { class: 'h3' }, 'רשימת קניות'), icon('chevron')),
@@ -66,12 +71,12 @@ function filterPills(draw) {
       filterList.map((filter) => pill(filter.name, filters.includes(filter.tag), () => toggle(filter)))));
 }
 
-function mealCard(day, slot, meal, canChange, draw) {
+function mealCard(day, slot, meal, cooking, canChange, draw) {
   const replaced = isReplaced(day.food_log, slot.id);
   const eaten = replaced || day.food_log.some((entry) => entry.slot === slot.id && entry.source === 'menu');
   return h('article', { class: 'card meal meal-row' },
     h('button', { type: 'button', class: 'meal-name', 'aria-label': `${slot.name}: ${meal.name}. הוראות הכנה`, onClick: () => openMeal(meal.id) },
-      h('h3', {}, slot.name), h('span', {}, meal.name), h('small', {}, nutrition(meal))),
+      h('h3', {}, slot.name), h('span', {}, meal.name), h('small', {}, nutrition(meal)), cooking && h('small', {}, h('span', { class: 'tag' }, cooking))),
     canChange && (eaten ? h('span', { class: 'done small' }, isSkipped(day.food_log, slot.id) ? 'לא אכלתי' : replaced ? '✓ תועד אוכל אחר' : '✓ נאכל') : swapButton(day.date, slot, meal, filters, draw)));
 }
 

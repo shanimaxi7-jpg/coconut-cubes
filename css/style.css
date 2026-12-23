@@ -150,10 +150,11 @@ summary { min-height: 28px; cursor: pointer; font: 500 18px/1.5 Rubik, Arial, sa
 
 /* ---- Menu help ---- */
 .swap { display: grid; justify-items: center; gap: 2px; min-width: 60px; min-height: 52px; padding: 4px; border: 0; border-radius: 12px; background: var(--mint); font-size: 13px; }
-.swap-row { display: flex; align-items: center; gap: 8px; padding: 0 8px 8px; }
+.swap-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0 4px; padding: 0 8px 8px; }
 .swap-row .swap { grid-auto-flow: column; align-items: center; gap: 6px; min-height: 44px; padding: 4px 14px; }
 .row-link { display: flex; align-items: center; gap: 12px; width: 100%; text-align: start; }
 .row-link :last-child { margin-inline-start: auto; }
+a.btn { display: grid; place-content: center; text-decoration: none; }
 .btn .icon { vertical-align: middle; margin-inline-end: 8px; }
 .btn.sweet { background: var(--sun); color: var(--brown); }
 .shop { display: flex; align-items: center; gap: 12px; flex: 1; min-height: 44px; cursor: pointer; }

@@ -1,8 +1,10 @@
 // My kitchen: a picture of the fridge and the freezer with what is inside, and the groceries at home
-import { DAY_NAMES, shortDate, today, weekday } from '../calc.js';
-import { loadKitchen, loadShop, state, updateKitchen } from '../data.js';
+import { EXTRA, SLOTS, DAY_NAMES, shortDate, sumItems, today, weekday } from '../calc.js';
+import { askAi } from '../ai.js';
+import { nutrition } from '../meal-view.js';
+import { eatPortion, loadKitchen, loadShop, state, updateKitchen } from '../data.js';
 import { atHome, groceryName, removeGrocery, setAtHome, setToBuy } from '../groceries.js';
-import { KINDS, STATES, freshness, goodUntil, isFrozen, moveTo, shelf, suggestedKeep } from '../kitchen.js';
+import { KINDS, STATES, edible, freshness, goodUntil, isFrozen, moveTo, shelf, suggestedKeep } from '../kitchen.js';
 import { busy, field, h, icon, iconButton, numberInput, openSheet, readNumber, redraw, saveFailed, toast } from '../ui.js';
 import { openShopping } from './shopping.js';
 
@@ -12,7 +14,7 @@ export async function renderKitchen() {
 
   const change = async (mutate) => {
     try {
-      await updateKitchen(mutate);
+      if (mutate) await updateKitchen(mutate);
       return true;
     } catch (error) {
       console.error(error);
@@ -55,7 +57,7 @@ export function untilText(item, now = new Date()) {
   const over = freshness(item, now) === 'over';
   if (isFrozen(item)) return over ? `עדיף היה עד ${fullDate(until)}` : `עדיף עד ${fullDate(until)}`;
   if (over) return `עבר הזמן: ${dayText(until, now)}, ${clock(until)}`;
-  return `${item.state === 'thawed' ? 'לבשל' : 'טוב'} עד ${dayText(until, now)}, ${clock(until)}`;
+  return `${item.state === 'thawed' && item.kind !== 'cooked' ? 'לבשל' : 'טוב'} עד ${dayText(until, now)}, ${clock(until)}`;
 }
 
 function sinceText(item) {
@@ -82,11 +84,15 @@ function fridge(items, change) {
     h('div', { class: 'fridge-part' }, part('מבושל', ['cooked'], 'אין אוכל מבושל'), part('הופשר', ['thawed'], 'אין משהו שהופשר')));
 }
 
+export const portionsText = ({ portions }) => (portions === 1 ? 'נשארה מנה אחת' : `נשארו ${portions} מנות`);
+const portionNumbers = (item) => `למנה: ${nutrition({ calories: item.calories, protein: item.protein ?? 0 })}`;
+
 function box(item, change) {
   const { state: place } = item;
   return h('button', { type: 'button', class: `food-box ${freshness(item)}`, onClick: () => openItem(item, change) },
     h('span', { class: 'strong' }, item.name),
     place === 'frozen' && h('small', {}, `הוקפא ${fullDate(new Date(item.since))}`),
+    item.portions > 0 && h('small', { class: 'strong' }, portionsText(item)),
     h('small', {}, untilText(item)));
 }
 
@@ -101,14 +107,80 @@ function openItem(item, change) {
     const found = kitchen.items.find(({ id }) => id === item.id);
     if (found) moveTo(found, place);
   };
+  const canEat = edible([item]).length > 0;
   const dialog = openSheet(item.name, h('div', { class: 'stack' },
     h('p', {}, sinceText(item)),
     h('p', { class: 'strong' }, untilText(item)),
+    item.portions > 0 && h('p', {}, [portionsText(item), Number.isFinite(item.calories) && portionNumbers(item)].filter(Boolean).join(' · ')),
+    item.recipe && h('p', { class: 'small' }, `מה נכנס: ${item.recipe}`),
+    canEat && h('button', { type: 'button', class: 'btn', onClick: () => { dialog.close(); chooseSlot(item, change); } }, 'אכלתי מנה'),
     isFrozen(item) && h('p', { class: 'small' }, 'במקפיא הזמן הוא לשמירה על הטעם, ולא עניין של בטיחות.'),
     isFrozen(item) && act('הפשרתי', move('thawed'), 'עבר למקרר, והזמן מתחיל עכשיו ✓', 'btn'),
-    act('נגמר', (kitchen) => { kitchen.items = kitchen.items.filter(({ id }) => id !== item.id); }, 'הוצאתי מהרשימה ✓', isFrozen(item) ? 'btn second' : 'btn'),
+    act('נגמר', (kitchen) => { kitchen.items = kitchen.items.filter(({ id }) => id !== item.id); }, 'הוצאתי מהרשימה ✓', isFrozen(item) || canEat ? 'btn second' : 'btn'),
     item.state === 'cooked' && freshness(item) !== 'over' && act('העברתי למקפיא', move('frozen'), 'עבר למקפיא ✓', 'btn second'),
     h('button', { type: 'button', class: 'btn text', onClick: () => { dialog.close(); openForm(item, change); } }, 'עריכה')));
+}
+
+// ---- Eating a portion ----
+
+// A box without numbers is completed first, because the meal is counted in the day
+function chooseSlot(item, change) {
+  if (!Number.isFinite(item.calories)) {
+    openForm(item, change, 'כדי שהמנה תיספר ביום, צריך להשלים כאן קלוריות למנה.');
+    return;
+  }
+  const dialog = openSheet('לאיזו ארוחה?', h('div', { class: 'stack' }, h('p', {}, `${item.name} · ${portionNumbers(item)}`),
+    [...SLOTS, EXTRA].map((slot) => {
+      const button = h('button', { type: 'button', class: 'btn second', onClick: () => busy(button, async () => {
+        if (await eat(today(), slot.id, item)) dialog.close();
+        await change();
+      }) }, slot.name);
+      return button;
+    })));
+}
+
+async function eat(date, slot, item) {
+  try {
+    await eatPortion(date, slot, item);
+    toast(`${item.name}: נוסף ליום ✓`);
+    return true;
+  } catch (error) {
+    console.error(error);
+    toast('המנה לא נרשמה. אולי היא כבר נאכלה, או שאין חיבור לאינטרנט.', true);
+    return false;
+  }
+}
+
+// Opened from a meal in "My day"
+export function openPortions(date, slot, onSaved) {
+  const boxes = edible(state.profile.kitchen.items);
+  const change = async (mutate) => {
+    try {
+      if (mutate) await updateKitchen(mutate);
+      return true;
+    } catch (error) {
+      console.error(error);
+      saveFailed();
+      return false;
+    } finally {
+      onSaved();
+    }
+  };
+  const pick = async (item) => {
+    if (!Number.isFinite(item.calories)) { dialog.close(); chooseSlot(item, change); return; }
+    if (await eat(date, slot.id, item)) dialog.close();
+    onSaved();
+  };
+  const dialog = openSheet(`מהמקרר (${slot.name})`, h('div', { class: 'stack' }, boxes.length
+    ? h('ul', { class: 'rows' }, boxes.map((item) => {
+      const button = h('button', { type: 'button', class: 'meal-name', onClick: () => busy(button, () => pick(item)) },
+        h('span', { class: 'strong' }, item.name),
+        h('small', {}, Number.isFinite(item.calories) ? portionNumbers(item) : 'חסרות קלוריות למנה'),
+        h('small', {}, `${portionsText(item)} · ${untilText(item)}`));
+      return h('li', {}, button);
+    }))
+    : [h('p', {}, 'אין כרגע מנות מוכנות במקרר. כשאת מבשלת, רשמי ב"המטבח שלי" תחת "בישלתי" כמה מנות יצאו, והן יופיעו כאן.'),
+      h('a', { class: 'btn', href: '#kitchen', onClick: () => dialog.close() }, 'למטבח שלי')]));
 }
 
 // ---- Adding and editing ----
@@ -116,13 +188,62 @@ function openItem(item, change) {
 // The value of a date and time field is in the time of the device
 const forInput = (date) => `${isoDay(date)}T${date.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`;
 
-function openForm(item, change) {
+// What went into the pot, how many portions it makes and the numbers of one portion. All of it is optional.
+function portionFields(item) {
+  const isNew = !item?.portions;
+  const text = h('textarea', { rows: '3', maxlength: '450', placeholder: 'למשל: קילו חזה עוף, 2 כוסות אורז, 2 בצלים, 3 כפות שמן זית' });
+  text.value = item?.recipe ?? '';
+  const portions = numberInput(item?.portions ?? null, { min: '1', max: '40', step: '1', inputmode: 'numeric' });
+  const calories = numberInput(item?.calories ?? null, { max: '5000', step: '1' });
+  const protein = numberInput(item?.protein ?? null, { max: '500', step: '1' });
+  const answerArea = h('div', { class: 'stack', 'aria-live': 'polite' });
+  const say = (message, style = 'error-text') => redraw(answerArea, h('p', { class: style }, message));
+  // How many portions the whole pot made, also after some of them were eaten
+  const made = () => (isNew ? readNumber(portions) : item.made ?? item.portions);
+
+  const estimate = async (clarification = null) => {
+    if (!text.value.trim() || !(made() > 0)) { say('צריך לכתוב מה נכנס וכמה מנות יצאו.'); return; }
+    say('רגע, חושב...', 'small');
+    try {
+      const result = await askAi('estimate_text', { text: `בישלתי סיר שלם. להעריך את כל הכמות יחד, ולא מנה אחת. מה נכנס: ${text.value.trim()}`, clarification });
+      if (result.question) { ask(result.question); return; }
+      const sum = sumItems(result.items);
+      calories.value = String(Math.round(sum.calories / made()));
+      protein.value = String(Math.round(sum.protein / made()));
+      say(`הערכה לכל הסיר: ${nutrition({ calories: Math.round(sum.calories), protein: Math.round(sum.protein) })}. חילקתי ל-${made()} מנות, ואפשר לתקן.`, 'small');
+    } catch (error) {
+      say(error.message);
+    }
+  };
+  const ask = (question) => {
+    const answer = h('input', { type: 'text', maxlength: '300' });
+    const next = h('button', { type: 'button', class: 'btn second', onClick: () => { if (answer.value.trim()) busy(next, () => estimate({ question, answer: answer.value.trim() })); } }, 'המשך');
+    redraw(answerArea, field(question, answer), next);
+  };
+  const button = h('button', { type: 'button', class: 'btn second', onClick: () => busy(button, () => estimate()) }, 'חישוב קלוריות למנה');
+
+  return {
+    view: h('div', { class: 'stack' },
+      field('מה נכנס לסיר? (לא חובה)', text, 'כדאי לכתוב גם כמויות'),
+      field(isNew ? 'כמה מנות יצאו? (לא חובה)' : 'כמה מנות נשארו?', portions),
+      button, answerArea,
+      h('div', { class: 'two' }, field('קלוריות למנה', calories), field('חלבון למנה (ג׳)', protein))),
+    read: () => ({
+      recipe: text.value.trim(), portions: readNumber(portions) || null, made: made() || null,
+      calories: readNumber(calories), protein: readNumber(protein),
+    }),
+  };
+}
+
+function openForm(item, change, message = null) {
   const draft = item ? { ...item } : { state: 'cooked', kind: 'cooked', since: new Date().toISOString(), keep: suggestedKeep('cooked', 'cooked') };
   const name = h('input', { type: 'text', required: true, maxlength: '60', value: item?.name ?? '', placeholder: 'למשל: מרק עדשים' });
   const since = h('input', { type: 'datetime-local', required: true, value: forInput(new Date(draft.since)) });
   const keep = numberInput(draft.keep, { min: '1', max: '36', step: '1', required: true, inputmode: 'numeric' });
   const choices = h('div', { class: 'stack' });
   const keepArea = h('div');
+  const portionArea = h('div');
+  const portion = portionFields(item);
   const button = h('button', { type: 'submit', class: 'btn' }, 'שמירה');
 
   const pills = (label, list, key) => h('div', { class: 'pills', role: 'group', 'aria-label': label }, list.map((option) => {
@@ -136,6 +257,7 @@ function openForm(item, change) {
   }));
   const draw = () => {
     redraw(choices, pills('מה עשית', STATES, 'state'), draft.state !== 'cooked' && pills('מה זה', KINDS, 'kind'));
+    redraw(portionArea, draft.kind === 'cooked' && portion.view);
     redraw(keepArea, field(isFrozen(draft) ? 'כמה חודשים זה טוב' : 'כמה ימים זה טוב', keep, 'זו הצעה, ואפשר לשנות.'));
   };
   draw();
@@ -144,13 +266,14 @@ function openForm(item, change) {
     event.preventDefault();
     if (!name.value.trim()) { name.value = ''; name.reportValidity(); return; }
     busy(button, async () => {
-      const saved = { id: item?.id ?? crypto.randomUUID(), name: name.value.trim(), state: draft.state, kind: draft.kind, since: new Date(since.value).toISOString(), keep: readNumber(keep) };
+      const saved = { id: item?.id ?? crypto.randomUUID(), name: name.value.trim(), state: draft.state, kind: draft.kind, since: new Date(since.value).toISOString(), keep: readNumber(keep), ...(draft.kind === 'cooked' && portion.read()) };
       const done = await change((kitchen) => { kitchen.items = [...kitchen.items.filter(({ id }) => id !== saved.id), saved]; });
       if (done) { dialog.close(); toast(untilText(saved)); }
     });
   };
   const dialog = openSheet(item ? 'עריכה' : 'מה נכנס?', h('form', { class: 'stack', onSubmit: save },
-    choices, field('מה זה', name), field('מתי', since), keepArea, button));
+    message && h('p', { class: 'strong' }, message),
+    choices, field('מה זה', name), portionArea, field('מתי', since), keepArea, button));
 }
 
 // ---- Groceries at home ----

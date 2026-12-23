@@ -130,8 +130,17 @@ function tryWeek(meals, targets, previousWeek) {
   const used = new Map();
   const mealCost = (meal) => (used.get(meal.id) ?? 0) * 100 + (lastWeekIds.has(meal.id) ? 30 : 0) + Math.random() * 10;
 
-  return Array.from({ length: 7 }, () => {
-    const options = byType.map((list) => list.map((meal) => ({ meal, cost: mealCost(meal) })));
+  const week = [];
+  for (let day = 0; day < 7; day += 1) {
+    const secondDay = day > 0 && day % 2 === 0;
+    const options = byType.map((list, index) => {
+      const { id } = SLOTS[index];
+      const before = secondDay && TWO_DAY_SLOTS.includes(id) && list.find((meal) => meal.id === week[day - 1][id]);
+      if (before && lastsTwoDays(before)) return [{ meal: before, cost: 0 }];
+      // Meals that last are kept for the first of two days
+      const wrongDay = (meal) => TWO_DAY_SLOTS.includes(id) && lastsTwoDays(meal) !== (day % 2 === 1);
+      return list.map((meal) => ({ meal, cost: mealCost(meal) + (wrongDay(meal) ? 50 : 0) }));
+    });
     let best = null;
     for (const a of options[0]) for (const b of options[1]) for (const c of options[2]) for (const d of options[3]) {
       const pick = [a, b, c, d];
@@ -144,12 +153,29 @@ function tryWeek(meals, targets, previousWeek) {
       if (!best || cost < best.cost) best = { cost, pick };
     }
     for (const { meal } of best.pick) used.set(meal.id, (used.get(meal.id) ?? 0) + 1);
-    return Object.fromEntries(SLOTS.map((slot, index) => [slot.id, best.pick[index].meal.id]));
-  });
+    week.push(Object.fromEntries(SLOTS.map((slot, index) => [slot.id, best.pick[index].meal.id])));
+  }
+  return week;
 }
 
+// ---- Cooking once for two days: Monday and Tuesday, Wednesday and Thursday, Friday and Saturday ----
+
+const TWO_DAY_SLOTS = ['lunch', 'dinner'];
+const lastsTwoDays = (meal) => Boolean(meal?.tags.includes('ליומיים'));
+
+const sameMeal = (first, second, slot, meals) => TWO_DAY_SLOTS.includes(slot) && Boolean(first.menu[slot])
+  && first.menu[slot].id === second.menu[slot]?.id && lastsTwoDays(meals.find((meal) => meal.id === first.menu[slot].id));
+const tickedMenu = (day, slot) => day.food_log.some((entry) => entry.slot === slot && entry.source === 'menu');
+
+// The meal of this day was cooked the day before. When that day has passed, only if it was really eaten.
+export const isReadyFrom = (before, day, slot, meals, now) => sameMeal(before, day, slot, meals)
+  && !isReplaced(before.food_log, slot) && (before.date >= now || tickedMenu(before, slot));
+// It was already cooked, so there is nothing left to buy for it
+export const isCookedAlready = (before, day, slot, meals) => sameMeal(before, day, slot, meals) && !isReplaced(before.food_log, slot) && tickedMenu(before, slot);
+export const isForTomorrow = (day, after, slot, meals) => sameMeal(day, after, slot, meals) && !isReplaced(after.food_log, slot);
+
 // Dairy is offered only when a meal is replaced. It never enters a weekly menu by itself.
-const ONLY_BY_CHOICE = 'חלבי';
+export const ONLY_BY_CHOICE = 'חלבי';
 
 // Two weeks are always ready. The previous week stays only for comparison.
 export function planWeeks(menuPlan, meals, targets, date) {

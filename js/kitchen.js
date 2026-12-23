@@ -51,3 +51,24 @@ export const urgentItems = (items, now = new Date()) =>
 export function moveTo(item, state, now = new Date()) {
   Object.assign(item, { state, since: now.toISOString(), keep: suggestedKeep(state, item.kind) });
 }
+
+// ---- Ready portions: a cooked item can have { portions, made, calories, protein, recipe } ----
+
+// portions is how many are left, and made is how many there were. The numbers are for one portion.
+
+export const edible = (items, now = new Date()) =>
+  shelf(items, ['cooked', 'thawed']).filter((item) => item.kind === 'cooked' && item.portions > 0 && freshness(item, now) !== 'over');
+
+export function takePortion(kitchen, id) {
+  const item = kitchen.items.find((other) => other.id === id);
+  if (!item?.portions) throw new Error('No portion is left');
+  item.portions -= 1;
+  if (!item.portions) kitchen.items = kitchen.items.filter((other) => other.id !== id);
+}
+
+// box: the item as it was when the portion was taken, because it may have left the fridge since
+export function returnPortion(kitchen, box) {
+  const item = kitchen.items.find((other) => other.id === box.id);
+  if (item) item.portions = (item.portions ?? 0) + 1;
+  else kitchen.items.push({ ...box, portions: 1 });
+}

@@ -23,6 +23,13 @@ function findProduct({ products }, name) {
 
 const productNamed = (shop, name) => shop.products.find((product) => product.name === name);
 
+// How an ingredient, or food in the fridge, is called in the lists
+export function ingredientName(shop, text) {
+  const name = plainName(text);
+  const product = findProduct(shop, name);
+  return { name: product?.name ?? name, asNeeded: Boolean(product?.asNeeded) };
+}
+
 // What was typed by hand joins a product only when it is exactly the same, so white bread stays white bread
 export function groceryName(shop, text) {
   const name = plainName(text);

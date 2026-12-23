@@ -53,7 +53,7 @@ export async function openShopping({ onClose } = {}) {
     const draw = () => {
       const { lines, leftOut } = shoppingList(menus, state.meals, shop, state.profile.kitchen, now);
       redraw(list,
-        h('p', { class: 'small' }, 'לתפריט של שבעת הימים הקרובים, כולל היום, ומה שהוספת. מוצר בלי כמות: מספיקה אריזה אחת.'),
+        h('p', { class: 'small' }, 'לתפריט של שבעת הימים הקרובים, כולל היום, ומה שהוספת. ארוחה שמבשלים ליומיים נספרת לשני הימים. מוצר בלי כמות: מספיקה אריזה אחת.'),
         lines.length
           ? byGroup(lines, shop).map((group) => h('section', {}, h('h3', {}, group.name), h('ul', { class: 'rows' }, group.lines.map(row))))
           : h('p', {}, 'אין כרגע מה לקנות.'),
