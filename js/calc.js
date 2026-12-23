@@ -332,6 +332,9 @@ export function lastPhysio(history, id, beforeDate) {
 
 export const physioDone = (row, physio) => Boolean(physio) && physio.exercises.every(({ id }) => row.physio?.[id]?.done);
 
+// physio.days are fixed weekdays, also when the workouts of two days are swapped
+export const physioDates = (start, physio, planStart) => planDays(start, planStart).filter((date) => physio.days.includes(weekday(date)));
+
 export const weekPhysio = (rows, start, physio) =>
   rows.filter((row) => row.date >= start && row.date <= addDays(start, 6) && physioDone(row, physio)).length;
 
@@ -346,13 +349,21 @@ export function workoutDone(workout) {
   return workout.type === 'strength' ? exercises.length > 0 : Boolean(workout.walk?.done || workout.yoga?.done);
 }
 
+// ---- Activities next to the workout, such as yoga: day.activities is { id: { minutes, done } } ----
+
+// They have fixed weekdays, also when the workouts of two days are swapped
+export const activitiesOn = (workoutPlan, date) => (workoutPlan.activities ?? [])
+  .filter(({ days }) => days.includes(weekday(date)))
+  .map(({ id, name, optional_days: optional = [] }) => ({ id, name, optional: optional.includes(weekday(date)) }));
+
 // ---- How a day ended ----
 
 // Close to the target counts, and so far below it does not: eating too little is not a success
 const BELOW = 100;
 const ABOVE = 50;
 
-export function dayResult({ food_log: foodLog, workout }, target) {
+// missing: the names of what was planned for the day and not done, without optional things
+export function dayResult({ date, food_log: foodLog, workout, activities }, target, workoutPlan) {
   const calories = Math.round(dayTotals(foodLog).calories);
   const difference = calories - target;
   // The free meal is not counted, so a day with one is naturally lower
@@ -361,8 +372,9 @@ export function dayResult({ food_log: foodLog, workout }, target) {
   if (!hasFood(foodLog)) food = 'empty';
   else if (difference > ABOVE) food = 'over';
   else if (difference < -BELOW && !isFree) food = 'under';
-  const trained = !workout?.type || workout.type === 'rest' || workoutDone(workout);
-  return { calories, difference, food, workout: trained, success: food === 'met' && trained };
+  const missing = activitiesOn(workoutPlan, date).filter(({ id, optional }) => !optional && !activities?.[id]?.done).map(({ name }) => name);
+  if (workout?.type && workout.type !== 'rest' && !workoutDone(workout)) missing.unshift('האימון');
+  return { calories, difference, food, missing, success: food === 'met' && !missing.length };
 }
 
 // ---- Weekly summary, Sunday to Saturday ----

@@ -9,7 +9,9 @@ const PAGE = 7;
 
 const hasMeasurements = (row) => Object.keys(row.measurements ?? {}).length > 0;
 const physioCount = (row) => Object.values(row.physio ?? {}).filter((exercise) => exercise.done).length;
-const hasContent = (row) => row.food_log.length > 0 || row.weight !== null || hasMeasurements(row) || didSomething(row.workout) || physioCount(row) > 0;
+const hasContent = (row) => row.food_log.length > 0 || row.weight !== null || hasMeasurements(row) || didSomething(row.workout) || physioCount(row) > 0 || activityLines(row).length > 0;
+const activityLines = ({ activities }) => (state.profile.workout_plan.activities ?? []).filter(({ id }) => activities?.[id]?.done)
+  .map(({ id, name }) => [name, activities[id].minutes && `${activities[id].minutes} דקות`].filter(Boolean).join(' · '));
 const physioText = (row) => (physioDone(row, state.profile.workout_plan.physio) ? 'פיזיותרפיה ✓' : 'פיזיותרפיה חלקית');
 const dayTitle = (date) => `יום ${DAY_NAMES[weekday(date)]}, ${shortDate(date)}`;
 
@@ -22,7 +24,7 @@ export function historyCard() {
     rows.length
       ? h('ul', { class: 'rows' }, rows.slice(0, shown).map((row) => {
         const { calories } = dayTotals(row.food_log);
-        const text = [row.food_log.length > 0 && `${Math.round(calories).toLocaleString('he-IL')} קלוריות`, workoutDone(row.workout) ? 'אימון ✓' : didSomething(row.workout) && 'אימון חלקי', physioCount(row) > 0 && physioText(row), row.weight !== null && `${row.weight} ק"ג`, hasMeasurements(row) && 'היקפים'].filter(Boolean).join(' · ');
+        const text = [row.food_log.length > 0 && `${Math.round(calories).toLocaleString('he-IL')} קלוריות`, workoutDone(row.workout) ? 'אימון ✓' : didSomething(row.workout) && 'אימון חלקי', ...activityLines(row), physioCount(row) > 0 && physioText(row), row.weight !== null && `${row.weight} ק"ג`, hasMeasurements(row) && 'היקפים'].filter(Boolean).join(' · ');
         return h('li', {}, h('button', { type: 'button', class: 'meal-name', 'aria-label': `${dayTitle(row.date)}. ${text}`, onClick: () => openDay(row.date) },
           h('span', { class: 'strong' }, dayTitle(row.date)), h('small', {}, text)), icon('chevron'));
       }))
@@ -45,6 +47,7 @@ async function openDay(date) {
       hasMeasurements(day) && h('p', {}, `היקפים: ${measurementsText(day.measurements)}`),
       ...[...SLOTS, EXTRA, DRINK].map((slot) => meal(slot, eatenEntries(day.food_log).filter((entry) => entry.slot === slot.id).sort(byTime))),
       workout(day),
+      activityLines(day).map((line) => h('p', {}, `✓ ${line}`)),
       physioCount(day) > 0 && h('p', {}, physioText(day)),
       day.chat.length > 0 && h('details', {}, h('summary', {}, 'השיחה בצ׳אט'),
         day.chat.map((message) => h('p', { class: 'small' }, h('strong', {}, message.role === 'user' ? 'אני: ' : 'העוזר: '), message.text || '(תמונה)'))));

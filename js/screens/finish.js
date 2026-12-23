@@ -4,12 +4,14 @@ import { confetti } from '../confetti.js';
 import { getDay, state, updateDay } from '../data.js';
 import { busy, h, saveFailed, toast } from '../ui.js';
 
+const resultOf = (day) => dayResult(day, state.profile.calorie_target, state.profile.workout_plan);
+
 const celebrate = (date) => updateDay(date, (day) => { day.celebrated_at ??= new Date().toISOString(); });
 
 // On a rest day there is no workout to mention
 const praise = (day, when) => `כל הכבוד! ${when} עמדת ביעד הקלורי${day.workout?.type && day.workout.type !== 'rest' ? ' ובאימון' : ''}.`;
 
-function resultText({ calories, difference, food, workout }) {
+function resultText({ calories, difference, food, missing }) {
   const number = calories.toLocaleString('he-IL');
   const about = {
     met: `${number} קלוריות, בדיוק באזור של היעד.`,
@@ -17,13 +19,13 @@ function resultText({ calories, difference, food, workout }) {
     under: `נרשמו ${number} קלוריות, ${-difference} פחות מהיעד. אולי משהו עוד לא נרשם?`,
     empty: 'עוד לא נרשם היום אוכל.',
   }[food];
-  return `${about}${workout ? '' : ' האימון של היום לא סומן.'}`;
+  return `${about}${missing.length ? ` עוד לא סומן: ${missing.join(', ')}.` : ''}`;
 }
 
 let shown = null;
 
 export function finishCard(day, draw) {
-  const result = dayResult(day, state.profile.calorie_target);
+  const result = resultOf(day);
   const isDone = result.success && day.celebrated_at;
   const button = h('button', { type: 'button', class: 'btn second', onClick: () => busy(button, async () => {
     shown = day.date;
@@ -49,7 +51,7 @@ export async function celebrateYesterday() {
   const date = addDays(today(), -1);
   if (state.profile.start_date && date < state.profile.start_date) return;
   const day = await getDay(date);
-  if (day.celebrated_at || !day.updated_at || !dayResult(day, state.profile.calorie_target).success) return;
+  if (day.celebrated_at || !day.updated_at || !resultOf(day).success) return;
   await celebrate(date);
   confetti();
   toast(praise(day, 'אתמול'));

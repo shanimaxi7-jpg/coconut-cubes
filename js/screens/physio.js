@@ -1,6 +1,6 @@
-// The physiotherapy exercises: apart from the workouts, on any day, with a weekly count.
+// The physiotherapy exercises: apart from the workouts, on fixed days, with a weekly count.
 // The exercises themselves are personal, so they are kept in the profile and not in this file.
-import { lastPhysio, today, weekPhysio, weekStart } from '../calc.js';
+import { lastPhysio, physioDates, today, weekPhysio, weekStart } from '../calc.js';
 import { state } from '../data.js';
 import { busy, checkbox, field, h, numberInput, openSheet, readNumber } from '../ui.js';
 
@@ -9,15 +9,25 @@ const numbersText = ({ sets, reps }, perLeg) => [
   reps && `${reps} חזרות${perLeg ? ' לכל רגל' : ''}`,
 ].filter(Boolean).join(' × ');
 
-export function physioCard(day, change) {
+// A day without physiotherapy on which a missed one is made up
+let madeUpOn = null;
+
+export function physioCard(day, change, draw) {
   const { physio } = state.profile.workout_plan;
   if (!physio) return null;
   const locked = day.date > today();
-  const count = weekPhysio(state.history, weekStart(day.date), physio);
+  const start = weekStart(day.date);
+  const count = weekPhysio(state.history, start, physio);
+  const dates = physioDates(start, physio, state.profile.start_date);
+  const isStarted = Object.values(day.physio).some((exercise) => exercise.done);
+  if (!dates.includes(day.date) && !isStarted && madeUpOn !== day.date) {
+    const isMissed = dates.filter((date) => date < day.date).length > count;
+    return isMissed && !locked && h('button', { type: 'button', class: 'btn text', onClick: () => { madeUpOn = day.date; draw(); } }, 'להשלים פיזיותרפיה שלא עשיתי');
+  }
   return h('section', { class: 'card stack' },
     h('h2', {}, 'פיזיותרפיה'),
-    h('p', {}, `השבוע: ${count} מתוך ${physio.per_week}${count >= physio.per_week ? ' ✓' : ''}`),
-    h('p', { class: 'small' }, 'אפשר לעשות בכל יום. פעם נספרת כשכל התרגילים של היום מסומנים.'),
+    h('p', {}, `השבוע: ${count} מתוך ${dates.length}${count >= dates.length ? ' ✓' : ''}`),
+    h('p', { class: 'small' }, 'פעם נספרת כשכל התרגילים של היום מסומנים.'),
     ...physio.exercises.map((exercise) => exerciseRow(day, exercise, change, locked)));
 }
 

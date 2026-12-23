@@ -9,7 +9,7 @@ import { openLog } from './log.js';
 import { DOUBLE, READY, openMeal, swapButton } from './menu.js';
 import { openSuggestions } from './suggest.js';
 import { openSweet } from './sweet.js';
-import { makeupCard, workoutBody } from './workouts.js';
+import { activitiesCard, makeupCard, workoutBody } from './workouts.js';
 
 export async function renderToday() {
   const date = today();
@@ -32,6 +32,7 @@ export async function renderToday() {
       h('section', { class: 'stack small-gap', 'aria-label': 'ארוחות היום' }, SLOTS.map((slot) => mealCard(day, slot, cooking(slot.id), change, draw)), extraMeals(day, change, draw)),
       drinksCard(day, change, draw, (entry) => loggedEntry(day, entry, change, draw)),
       h('section', { class: 'card stack' }, workoutBody(day, change)),
+      activitiesCard(day, change),
       makeupCard(day, change),
       h('button', { type: 'button', class: 'btn sweet', onClick: () => openSweet(date, draw) }, icon('sweet'), 'בא לי מתוק'),
       h('a', { class: 'card row-link', href: '#kitchen' }, icon('fridge'), h('h2', { class: 'h3' }, 'המטבח שלי'), icon('chevron')),

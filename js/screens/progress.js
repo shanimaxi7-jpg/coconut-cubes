@@ -1,4 +1,4 @@
-import { addDays, planDays, shortDate, today, weekPhysio, weekStart, weekSummary, weightProgress } from '../calc.js';
+import { addDays, physioDates, planDays, shortDate, today, weekPhysio, weekStart, weekSummary, weightProgress } from '../calc.js';
 import { currentWeight, saveWeight, state, weights } from '../data.js';
 import { busy, field, h, icon, iconButton, numberInput, readNumber, redraw, saveFailed, toast } from '../ui.js';
 import { chart } from '../chart.js';
@@ -91,7 +91,7 @@ function summary(start, onPick) {
       iconButton('chevron', 'השבוע הבא', () => onPick(addDays(start, 7)), { disabled: start >= current })),
     h('ul', { class: 'rows' },
       line('אימונים שהושלמו', `${week.workouts} מתוך ${week.plannedWorkouts}`),
-      physio && line('פיזיותרפיה', `${weekPhysio(state.history, start, physio)} מתוך ${physio.per_week}`),
+      physio && line('פיזיותרפיה', `${weekPhysio(state.history, start, physio)} מתוך ${physioDates(start, physio, state.profile.start_date).length}`),
       line('ממוצע קלוריות ליום', week.averageCalories === null ? 'אין עדיין נתונים' : week.averageCalories.toLocaleString('he-IL')),
       line('שינוי במשקל', weight)),
     week.averageCalories !== null && h('small', {}, [

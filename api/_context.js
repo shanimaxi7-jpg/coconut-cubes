@@ -1,5 +1,5 @@
 // Describes the day to the model. All the numbers are calculated here and not by the model.
-import { DAY_NAMES, SLOTS, addDays, dayTotals, eatenEntries, hasFood, isReplaced, isSkipped, menuForDate, slotName, sumItems, timeText, weekday } from '../js/calc.js';
+import { DAY_NAMES, SLOTS, activitiesOn, addDays, dayTotals, eatenEntries, hasFood, isReplaced, isSkipped, menuForDate, slotName, sumItems, timeText, weekday } from '../js/calc.js';
 
 export const caloriesLeft = ({ profile, day }) => Math.round(profile.calorie_target - dayTotals(day.food_log).calories);
 
@@ -31,8 +31,8 @@ export function describeDay(data, exercises) {
     skipped.length > 0 && `ארוחות שהיא לא אכלה היום: ${skipped.join(', ')}.`,
     `התפריט של היום: ${describeMenu(Object.fromEntries(Object.entries(day.menu).filter(([slot]) => !isReplaced(day.food_log, slot))))}.`,
     `התפריט של מחר, ${tomorrow}: ${describeMenu(menuForDate(profile.menu_plan, meals, tomorrow))}.`,
-    `האימון של היום: ${describeWorkout(day.workout, exercises)}.`,
-    `האימון של מחר: ${describeWorkout(data.tomorrowWorkout, exercises)}.`,
+    `האימון של היום: ${describeWorkout(day.workout, exercises)}${describeActivities(profile, now, day.activities)}.`,
+    `האימון של מחר: ${describeWorkout(data.tomorrowWorkout, exercises)}${describeActivities(profile, tomorrow)}.`,
     describeRules(profile),
   ].filter(Boolean).join('\n');
 }
@@ -48,6 +48,9 @@ function describeEntry(entry) {
 
 const describeMenu = (menu) => SLOTS.filter(({ id }) => menu[id])
   .map(({ id, name }) => `${name} (${id}): ${menu[id].name}, ${menu[id].calories} קלוריות`).join('; ') || 'אין תפריט';
+
+const describeActivities = (profile, date, done = {}) => activitiesOn(profile.workout_plan ?? {}, date)
+  .map(({ id, name, optional }) => `; ובנוסף ${name}${optional ? ' (רשות)' : ''}${done[id]?.done ? ', בוצע' : ''}`).join('');
 
 function describeWorkout(workout, exercises) {
   if (!workout?.type || workout.type === 'rest') return 'מנוחה';

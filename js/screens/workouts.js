@@ -1,4 +1,4 @@
-import { DAY_LETTERS, DAY_NAMES, addDays, didSomething, lastPerformance, planDays, plannedMinutes, shortDate, today, weekStart, weekday, walkMinutesLeft } from '../calc.js';
+import { DAY_LETTERS, DAY_NAMES, activitiesOn, addDays, didSomething, lastPerformance, planDays, plannedMinutes, shortDate, today, weekStart, weekday, walkMinutesLeft } from '../calc.js';
 import { getDay, moveExercises, state, swapWorkouts, updateDay } from '../data.js';
 import { busy, checkbox, field, h, icon, numberInput, openSheet, readNumber, redraw, saveFailed, toast, weekPicker } from '../ui.js';
 import { physioCard } from './physio.js';
@@ -32,10 +32,11 @@ export async function renderWorkouts() {
       weekPicker(planDays(start, state.profile.start_date), date, DAY_LETTERS, DAY_NAMES, (next) => { selected = next; draw(); }),
       h('h2', {}, `יום ${DAY_NAMES[weekday(date)]}, ${shortDate(date)}`),
       h('section', { class: 'card stack' }, workoutBody(day, change, { full: true, locked: date > now })),
+      activitiesCard(day, change, date > now),
       date <= now && makeupCard(day, change),
       date <= now && moveButton(day, draw),
       date >= now && !didSomething(day.workout) && swapButton(day, draw),
-      physioCard(day, change));
+      physioCard(day, change, draw));
   };
 
   await draw();
@@ -65,6 +66,19 @@ export function workoutBody(day, change, { full = false, locked = false } = {}) 
       save: (minutes, done) => change(({ workout: next }) => { next.yoga = { done, minutes }; }),
     }),
   ].filter(Boolean);
+}
+
+// Yoga, surfing and the like, next to the workout of the day. Also used in "My day".
+export function activitiesCard(day, change, locked = false) {
+  const list = activitiesOn(state.profile.workout_plan, day.date);
+  if (!list.length) return null;
+  return h('section', { class: 'card stack' }, h('h2', { class: 'h3' }, 'בנוסף לאימון'), list.map(({ id, name, optional }) => {
+    const { minutes = null, done = false } = day.activities[id] ?? {};
+    return timedRow({
+      name, note: [optional && 'רשות', minutes && `${minutes} דקות`].filter(Boolean).join(' · '), minutes, done, locked,
+      save: (newMinutes, isDone) => change((next) => { next.activities[id] = { minutes: newMinutes, done: isDone }; }),
+    });
+  }));
 }
 
 // Something that is measured in minutes: a tap on the name changes how long it really took

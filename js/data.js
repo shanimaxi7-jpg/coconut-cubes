@@ -35,7 +35,7 @@ export async function loadAll(userId) {
 
 // Weights, workouts and food of past days, newest first
 async function loadHistory() {
-  return supabase.from('days').select('date, weight, workout, food_log, measurements, physio').order('date', { ascending: false }).limit(400).then(check);
+  return supabase.from('days').select('date, weight, workout, food_log, measurements, physio, activities').order('date', { ascending: false }).limit(400).then(check);
 }
 
 export async function saveProfile(changes) {
@@ -124,6 +124,7 @@ function emptyDay(date) {
     weight: null,
     measurements: {},
     physio: {},
+    activities: {},
     celebrated_at: null,
     chat: [],
     updated_at: null,
@@ -157,7 +158,7 @@ async function saveDay(date, change) {
     const current = await getDay(date, { fresh: attempt > 0 });
     const next = structuredClone(current);
     change(next);
-    const fields = { menu: date > today() ? {} : next.menu, food_log: next.food_log, workout: next.workout, weight: next.weight, measurements: next.measurements, physio: next.physio, chat: next.chat, celebrated_at: next.celebrated_at };
+    const fields = { menu: date > today() ? {} : next.menu, food_log: next.food_log, workout: next.workout, weight: next.weight, measurements: next.measurements, physio: next.physio, activities: next.activities, chat: next.chat, celebrated_at: next.celebrated_at };
     const result = current.updated_at
       ? await supabase.from('days').update(fields).eq('date', date).eq('updated_at', current.updated_at).select().maybeSingle()
       : await supabase.from('days').insert({ ...fields, date }).select().maybeSingle();
@@ -172,8 +173,8 @@ async function saveDay(date, change) {
   throw new Error('conflict');
 }
 
-function remember({ date, weight, workout, food_log, measurements, physio }) {
-  state.history = [{ date, weight, workout, food_log, measurements, physio }, ...state.history.filter((row) => row.date !== date)]
+function remember({ date, weight, workout, food_log, measurements, physio, activities }) {
+  state.history = [{ date, weight, workout, food_log, measurements, physio, activities }, ...state.history.filter((row) => row.date !== date)]
     .sort((a, b) => b.date.localeCompare(a.date));
 }
 
