@@ -279,8 +279,10 @@ summary { min-height: 28px; cursor: pointer; font-size: 15px; font-weight: 600; 
 .shop-list .check:checked::after { height: 11px; }
 .shop-list .icon-btn { width: 34px; }
 .add-line { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 8px; }
-.undo { position: sticky; bottom: calc(var(--nav) + 10px); display: flex; align-items: center; gap: 12px; padding: 6px 18px; border-radius: 24px; background: #1F4B4D; color: #fff; }
-.undo button { min-height: 44px; padding: 0 8px; border: 0; background: none; font-weight: 700; text-decoration: underline; }
+.home-list { margin: 0; padding: 0; list-style: none; }
+.home-list button { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; width: 100%; min-height: 40px; padding: 4px 0; border: 0; border-bottom: 1px solid var(--line, rgb(122 86 45 / 14%)); background: none; color: inherit; font: inherit; text-align: start; }
+.home-list small { flex: none; }
+.bought .shop span { text-decoration: line-through; opacity: .7; }
 
 /* ---- Workouts and progress ---- */
 .feelings { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 8px; padding-bottom: 6px; }

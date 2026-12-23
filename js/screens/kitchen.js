@@ -2,20 +2,25 @@
 import { EXTRA, NIGHT, SLOTS, DAY_NAMES, shortDate, sumItems, today, weekday } from '../calc.js';
 import { askAi } from '../ai.js';
 import { nutrition } from '../meal-view.js';
-import { eatPortion, loadKitchen, loadShop, state, updateKitchen } from '../data.js';
-import { PLACES, atHome, groceryName, groupOf, placeOf, removeGrocery, setAtHome, setPlace, setToBuy } from '../groceries.js';
+import { comingMenus, eatPortion, loadShop, readyKitchen, state, stockNow, updateKitchen } from '../data.js';
+import { PLACES, byGroup, groceryName, groupOf, placeOf, productIn, productNamed, removeGrocery, setPlace, setToBuy } from '../groceries.js';
+import { gramsIn, gramsText, leftText as stockText, putAtHome, rememberCooked } from '../stock.js';
 import { dishNumbers, isFood } from '../day-plan.js';
 import { boxPicture } from '../food-pictures.js';
 import { KINDS, STATES, edible, freshness, goodUntil, isFrozen, moveTo, shelf, suggestedKeep } from '../kitchen.js';
-import { busy, field, h, icon, iconButton, numberInput, openSheet, readNumber, redraw, saveFailed, screenHead, toast } from '../ui.js';
+import { busy, field, h, icon, numberInput, openSheet, readNumber, redraw, saveFailed, screenHead, toast } from '../ui.js';
 import { foodTabs } from './food-tabs.js';
+import { usesOfAll } from './log.js';
 import { fridgePicture, kitchenPages, pantryPicture, pantryShelves } from './shelves.js';
 
 const PAGES = ['kitchen', 'pantry'];
+// Meals that were cooked yesterday for today too
+let cookedAhead = [];
 
 // page: 0 is the fridge with the freezer, 1 is the pantry
 export async function renderKitchen(page) {
-  const [shop] = await Promise.all([loadShop(), loadKitchen()]);
+  const [shop, { ready }] = await Promise.all([readyKitchen(), comingMenus()]);
+  cookedAhead = ready;
   const [cold, dry] = [h('div'), h('div')];
 
   const change = async (mutate) => {
@@ -283,7 +288,7 @@ function portionFields(item) {
     try {
       const result = await askAi('estimate_text', { text: `בישלתי סיר שלם. להעריך את כל הכמות יחד, ולא מנה אחת. מה נכנס: ${recipe}`, clarification });
       if (result.question) { gaveUp = true; ask(result.question); return false; }
-      pot = sumItems(result.items);
+      pot = { ...sumItems(result.items), uses: usesOfAll(result.items) };
       share();
       base = recipe;
       typed = false;
@@ -309,6 +314,8 @@ function portionFields(item) {
       field(isNew ? 'כמה מנות יצאו? (לא חובה)' : 'כמה מנות נשארו?', portions),
       button, answerArea,
       h('div', { class: 'two' }, field('קלוריות למנה', calories), field('חלבון למנה (ג׳)', protein))),
+    // What went into the pot, when the assistant said it about this recipe
+    uses: () => (pot && text.value.trim() === base ? pot.uses : null) ?? null,
     read: () => ({
       recipe: text.value.trim(), portions: readNumber(portions) || null, made: made() || null,
       calories: readNumber(calories), protein: readNumber(protein), typed,
@@ -351,7 +358,11 @@ function openForm(item, change, message = null, openOther = null) {
       if (draft.kind === 'cooked' && !await portion.refresh()) return;
       if (!dialog.open) return;
       const saved = { id: item?.id ?? crypto.randomUUID(), name: name.value.trim(), state: draft.state, kind: draft.kind, since: new Date(since.value).toISOString(), keep: readNumber(keep), ...(draft.kind === 'cooked' && portion.read()) };
-      const done = await change((kitchen) => { kitchen.items = [...kitchen.items.filter(({ id }) => id !== saved.id), saved]; });
+      const shop = await loadShop();
+      const done = await change((kitchen) => {
+        kitchen.items = [...kitchen.items.filter(({ id }) => id !== saved.id), saved];
+        if (saved.kind === 'cooked') rememberCooked(kitchen, shop, state.meals, saved, portion.uses());
+      });
       if (done) { dialog.close(); toast(untilText(saved)); }
     });
   };
@@ -363,24 +374,70 @@ function openForm(item, change, message = null, openOther = null) {
 
 // ---- Groceries at home ----
 
+// "6 eggs" or "500 grams of tofu". Without an amount it is a whole pack, or only that there is some.
+function readGrocery(shop, text) {
+  const found = productIn(shop, text);
+  const grams = found && gramsIn(text, found);
+  if (grams) return { name: found.name, grams };
+  const name = groceryName(shop, text);
+  return { name, grams: productNamed(shop, name)?.pack ?? null };
+}
+
 // It stays open, because there is often more than one thing to add
 function openGrocery(shop, change) {
-  const input = h('input', { type: 'text', required: true, maxlength: '60', placeholder: 'למשל: מלח' });
+  const input = h('input', { type: 'text', required: true, maxlength: '300', placeholder: 'למשל: 6 ביצים, 500 גרם עדשים' });
   const button = h('button', { type: 'submit', class: 'btn' }, 'הוספה');
   const add = (event) => {
     event.preventDefault();
-    const name = groceryName(shop, input.value);
-    if (!name) return;
+    const found = input.value.split(/[,\n]/).map((part) => readGrocery(shop, part)).filter(({ name }) => name);
+    if (!found.length) return;
     busy(button, async () => {
-      if (await change((kitchen) => setAtHome(kitchen, shop, name, today()))) { input.value = ''; toast(`${name}: ${PLACES.find(({ id }) => id === placeOf(shop, state.profile.kitchen, name)).in} ✓`); }
+      if (await change((kitchen) => { for (const { name, grams } of found) putAtHome(kitchen, name, grams, 'hand'); })) {
+        input.value = '';
+        toast(`${found.map(({ name, grams }) => `${name}${grams ? `, ${gramsText(shop, name, grams)}` : ''}`).join(' · ')} ✓`);
+      }
     });
   };
-  openSheet('מה יש בבית?', h('form', { class: 'add-line', onSubmit: add }, field('יש לי בבית גם', input), button));
+  openSheet('מה יש בבית?', h('form', { class: 'add-line', onSubmit: add }, field('יש לי בבית', input), button));
+}
+
+// Where it came from, so nothing on the shelves is a riddle
+const SOURCES = { list: 'סימנת וי ברשימת הקניות', hand: 'הוספת בעצמך', fixed: 'עדכנת כמות', before: 'סימנת וי או הוספת בעצמך' };
+
+const dateText = (time) => (time === '9999' ? 'להיום' : shortDate(isoDay(new Date(time))));
+
+// How much is left of one grocery, what took from it, and a way to correct it.
+// more: buttons under it, which close it when they return true.
+export function openStock(shop, change, name, more = []) {
+  const row = stockNow(cookedAhead).find((other) => other.name === name);
+  const product = productNamed(shop, name);
+  const unit = product?.piece ?? 1;
+  const input = numberInput(row && row.left !== null ? Math.round((row.left / unit) * 2) / 2 : null, { required: true, max: '20000', step: 'any' });
+  const save = h('button', { type: 'submit', class: 'btn' }, 'שמירה');
+  const correct = (event) => {
+    event.preventDefault();
+    busy(save, async () => {
+      const grams = readNumber(input) * unit;
+      if (await change((kitchen) => (grams ? putAtHome(kitchen, name, grams, 'fixed') : removeGrocery(kitchen, name)))) { dialog.close(); toast(grams ? `${name}: ${gramsText(shop, name, grams)} ✓` : `${name}: לא בבית ✓`); }
+    });
+  };
+  const act = ({ label, action, style }) => {
+    const choice = h('button', { type: 'button', class: style, onClick: () => busy(choice, async () => { if (await action(name)) dialog.close(); }) }, label);
+    return choice;
+  };
+  const label = unit === 1 ? 'כמה יש עכשיו? (גרם)' : `כמה יש עכשיו? (${product.many ?? 'יחידות'})`;
+  const dialog = openSheet(name, h('div', { class: 'stack' },
+    row && h('p', { class: 'strong' }, row.left === null ? 'יש בבית, בלי כמות.' : `נשאר בערך: ${stockText(shop, row)}`),
+    SOURCES[row?.from] && h('p', { class: 'small' }, `${SOURCES[row.from]}, ${dateText(row.since)}`),
+    row?.uses.length > 0 && h('ul', { class: 'list small' }, row.uses.slice(0, 4).map((use) => h('li', {}, `${dateText(use.time)} · ${use.food}: ${gramsText(shop, name, use.grams)}`))),
+    !row?.isBox && h('form', { class: 'add-line', onSubmit: correct }, field(label, input), save),
+    more.map(act)));
 }
 
 // The names of the groceries at home, by where they are, and the sheets that open from them
 function groceries(shop, change) {
-  const names = (place) => atHome(state.profile.kitchen, today()).map((row) => row.name)
+  const rows = stockNow(cookedAhead).filter(({ isBox }) => !isBox);
+  const names = (place) => rows.map((row) => row.name)
     .filter((name) => placeOf(shop, state.profile.kitchen, name) === place).sort((a, b) => a.localeCompare(b, 'he'));
   const shelves = () => pantryShelves(names('cupboard'), (name) => groupOf(shop, name));
   const finish = async (name) => {
@@ -396,34 +453,35 @@ function groceries(shop, change) {
   };
 
   const openProduct = (name) => {
-    const act = (label, action, style) => {
-      const choice = h('button', { type: 'button', class: style, onClick: () => busy(choice, async () => { if (await action(name)) dialog.close(); }) }, label);
-      return choice;
-    };
     const now = placeOf(shop, state.profile.kitchen, name);
-    const dialog = openSheet(name, h('div', { class: 'stack' },
-      act('נגמר, להוסיף לרשימת הקניות', finish, 'btn'),
-      PLACES.filter(({ id }) => id !== now).map((place) => act(`להעביר ${place.to}`, move(place), 'btn second')),
-      act('למחוק בלי לקנות', remove, 'btn text')));
+    openStock(shop, change, name, [
+      { label: 'נגמר, להוסיף לרשימת הקניות', action: finish, style: 'btn second' },
+      ...PLACES.filter(({ id }) => id !== now).map((place) => ({ label: `להעביר ${place.to}`, action: move(place), style: 'btn second' })),
+      { label: 'למחוק בלי לקנות', action: remove, style: 'btn text' },
+    ]);
   };
-  const openAll = () => {
-    const list = h('div', { class: 'stack' });
-    const row = (name) => {
-      const out = h('button', { type: 'button', class: 'pill', 'aria-label': `נגמר: ${name}`, onClick: () => busy(out, async () => { await finish(name); draw(); }) }, 'נגמר');
-      return h('li', {}, h('span', { class: 'grow' }, name), out,
-        iconButton('trash', `למחוק בלי לקנות: ${name}`, async () => { await remove(name); draw(); }));
-    };
-    const draw = () => redraw(list,
-      h('p', { class: 'small' }, 'מה שכאן לא מופיע ברשימת הקניות. "נגמר" מעביר לשם. ירקות, בשר וכל מה שקנית לפי כמות נשארים כאן לשבוע.'),
-      [{ name: 'מקרר', items: names('fridge') }, { name: 'מקפיא', items: names('freezer') }, ...shelves()]
-        .filter(({ items }) => items.length).map(({ name, items }) => h('section', {}, h('h3', {}, name), h('ul', { class: 'rows' }, items.map(row)))));
-    draw();
-    openSheet('יש לי בבית', list);
+  return { rows, names, shelves, openProduct, openAll: () => openHomeList(shop, change) };
+}
+
+// Everything at home with how much is left, by topic, with a search. Made for standing in the shop.
+export function openHomeList(shop, change) {
+  const search = h('input', { type: 'search', maxlength: '40', 'aria-label': 'חיפוש במה שיש בבית', placeholder: 'חיפוש, למשל: עדשים' });
+  const list = h('div', { class: 'stack' });
+  const draw = () => {
+    const wanted = search.value.trim();
+    const rows = stockNow(cookedAhead).filter(({ name }) => name.includes(wanted));
+    redraw(list, rows.length
+      ? h('div', { class: 'shop-groups' }, byGroup(rows, shop).map((group) => h('section', {}, h('h3', {}, group.name),
+        h('ul', { class: 'home-list' }, group.lines.map((row) => h('li', {}, h('button', { type: 'button', onClick: () => openStock(shop, async (mutate) => { const done = await change(mutate); draw(); return done; }, row.name, []) },
+          h('span', {}, row.name), h('small', {}, stockText(shop, row)))))))))
+      : h('p', { class: 'strong' }, wanted ? `${wanted}: לא רשום שיש בבית.` : 'עוד לא רשום כלום.'));
   };
-  return { names, shelves, openProduct, openAll };
+  search.addEventListener('input', draw);
+  draw();
+  openSheet('מה כבר יש בבית', h('div', { class: 'stack' }, search, list, h('p', { class: 'small' }, 'הכמויות בערך. לחיצה על מוצר מתקנת.')));
 }
 
 function pantry(shop, change) {
-  const { shelves, openProduct, openAll } = groceries(shop, change);
-  return pantryPicture(shelves(), atHome(state.profile.kitchen, today()).length, openProduct, openAll);
+  const { rows, shelves, openProduct, openAll } = groceries(shop, change);
+  return pantryPicture(shelves(), rows.length, openProduct, openAll);
 }

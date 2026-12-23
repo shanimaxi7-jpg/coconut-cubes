@@ -4,17 +4,17 @@ const NUMBERS = {
   חצי: 0.5, רבע: 0.25, אחד: 1, אחת: 1, שני: 2, שתי: 2, שניים: 2, שתיים: 2, שלוש: 3, שלושה: 3, ארבע: 4, ארבעה: 4, חמש: 5, חמישה: 5,
   שש: 6, שישה: 6, שבע: 7, שבעה: 7, שמונה: 8, תשע: 9, תשעה: 9, עשר: 10, עשרה: 10, '½': 0.5, '¼': 0.25, '¾': 0.75,
 };
-const ADDED = { וחצי: 0.5, ורבע: 0.25 };
+export const ADDED = { וחצי: 0.5, ורבע: 0.25 };
 const FINAL_LETTERS = { ך: 'כ', ם: 'מ', ן: 'נ', ף: 'פ', ץ: 'צ' };
 
-function readNumber(word) {
+export function readNumber(word) {
   if (word in NUMBERS) return NUMBERS[word];
   const [, top, bottom] = word.match(/^(\d+(?:\.\d+)?)(?:\/(\d+))?$/) ?? [];
   return top ? Number(top) / Number(bottom ?? 1) : null;
 }
 
 // One spoon and five spoons are the same unit
-const stem = (word) => word.replace(/(ים|ות|ה|ת)$/, '').replace(/[ךםןףץ]$/, (letter) => FINAL_LETTERS[letter]);
+export const stem = (word) => word.replace(/(ים|ות|ה|ת)$/, '').replace(/[ךםןףץ]$/, (letter) => FINAL_LETTERS[letter]);
 
 function parse(text) {
   const words = text.replace(/\(.*?\)/g, ' ').replace(/(^|\s)כ-(?=\S)/g, '$1').split(/\s+/).filter(Boolean);

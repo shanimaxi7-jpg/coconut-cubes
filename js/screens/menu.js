@@ -1,6 +1,5 @@
 import { DAY_NAMES, DRINK, SLOTS, addDays, dayTotals, eatenEntries, findReplacements, isForTomorrow, isReadyFrom, isSkipped, planDays, shortDate, sumItems, today, weekStart, weekday } from '../calc.js';
-import { addMeal, getDay, loadShop, setMeal, state } from '../data.js';
-import { atHome } from '../groceries.js';
+import { addMeal, getDay, readyKitchen, setMeal, state, stockNow } from '../data.js';
 import { freshness } from '../kitchen.js';
 import { askAi } from '../ai.js';
 import { planDay } from '../day-plan.js';
@@ -33,7 +32,7 @@ export async function cookingOn(date) {
 // What is left to eat today, with food from the fridge first. Also used in "My day".
 export const isReady = (cooking) => SLOTS.map(({ id }) => id).filter((id) => cooking(id) === READY);
 export const planToday = async ({ day, cooking }) => planDay({
-  day, shop: await loadShop(), meals: state.meals, kitchen: state.profile.kitchen, history: state.history,
+  day, shop: await readyKitchen({ fresh: false }), meals: state.meals, kitchen: state.profile.kitchen, history: state.history,
   target: state.profile.calorie_target, ready: isReady(cooking),
 });
 export const optionName = (option) => (option.type === 'none' ? 'אפשר לוותר היום' : (option.item ?? option.meal ?? option).name);
@@ -212,7 +211,7 @@ function openHome(draw) {
   input.value = home.text;
   input.addEventListener('input', () => { home.text = input.value; });
   const { kitchen } = state.profile;
-  const inKitchen = [...kitchen.items.filter((item) => freshness(item) !== 'over'), ...atHome(kitchen, today())].map((item) => item.name);
+  const inKitchen = [...kitchen.items.filter((item) => freshness(item) !== 'over'), ...stockNow()].map((item) => item.name);
   const fill = () => {
     const typed = input.value.trim();
     input.value = [typed, ...inKitchen.filter((name) => !typed.includes(name))].filter(Boolean).join(', ').slice(0, 600);

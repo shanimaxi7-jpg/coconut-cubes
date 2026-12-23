@@ -1,15 +1,17 @@
 // The shopping list: what the menu of the coming seven days needs, and what was added by hand
-import { today } from '../calc.js';
-import { comingMenus, loadKitchen, loadShop, state, updateKitchen } from '../data.js';
-import { byGroup, groceryBefore, groceryName, removeGrocery, restoreGrocery, setAtHome, setToBuy, shoppingList } from '../groceries.js';
+import { comingMenus, readyKitchen, state, stockNow, updateKitchen } from '../data.js';
+import { byGroup, groceryBefore, groceryName, removeGrocery, restoreGrocery, setToBuy, shoppingList } from '../groceries.js';
+import { leftText, purchase, putAtHome } from '../stock.js';
 import { busy, checkbox, h, iconButton, redraw, saveFailed, screenHead } from '../ui.js';
 import { foodTabs } from './food-tabs.js';
+import { openHomeList, openStock } from './kitchen.js';
 
 export async function renderShopping() {
-  const now = today();
   const body = h('div', { class: 'stack' });
-  const [shop, menus] = await Promise.all([loadShop(), comingMenus(), loadKitchen()]);
-  let last = null;
+  const [shop, { menus, ready }] = await Promise.all([readyKitchen(), comingMenus()]);
+  const atHome = (name) => stockNow(ready).find((row) => row.name === name);
+  // What was ticked in this visit stays in its place, so the next line does not jump under the finger
+  const bought = new Map();
 
   const change = async (mutate) => {
     try {
@@ -25,42 +27,59 @@ export async function renderShopping() {
   };
   const buy = async (line) => {
     const before = groceryBefore(state.profile.kitchen, line.name);
-    const product = shop.products.find(({ name }) => name === line.name);
-    const amount = line.byHand || product?.asNeeded ? null : line.needed;
-    if (await change((kitchen) => setAtHome(kitchen, shop, line.name, now, amount))) { last = before; draw(); }
+    const { grams } = purchase(shop, line);
+    const left = atHome(line.name)?.left ?? 0;
+    bought.set(line.name, { line, before });
+    if (!await change((kitchen) => putAtHome(kitchen, line.name, grams, 'list', left))) { bought.delete(line.name); draw(); }
   };
-  const undo = async () => {
-    const before = last;
-    if (await change((kitchen) => restoreGrocery(kitchen, before))) { last = null; draw(); }
+  const undo = async ({ line, before }) => {
+    bought.delete(line.name);
+    if (!await change((kitchen) => restoreGrocery(kitchen, before))) { bought.set(line.name, { line, before }); draw(); }
   };
 
-  const input = h('input', { type: 'text', required: true, maxlength: '60', 'aria-label': 'להוסיף לרשימה', placeholder: 'להוסיף לרשימה, למשל: מלח' });
+  const input = h('input', { type: 'text', required: true, maxlength: '60', 'aria-label': 'להוסיף לרשימה', placeholder: 'לבדוק אם יש, או להוסיף' });
   const addButton = h('button', { type: 'submit', class: 'btn' }, 'הוספה');
   const form = h('form', { class: 'add-line', onSubmit: (event) => {
     event.preventDefault();
     const name = groceryName(shop, input.value);
-    if (name) busy(addButton, async () => { if (await change((kitchen) => setToBuy(kitchen, name))) input.value = ''; });
+    if (name) busy(addButton, async () => { if (await change((kitchen) => setToBuy(kitchen, name))) { input.value = ''; look(); } });
   } }, input, addButton);
 
+  // Typing a product shows at once if it is at home, so it is not bought twice
+  const found = h('p', { class: 'small', role: 'status', hidden: true });
+  const look = () => {
+    const wanted = input.value.trim();
+    const rows = wanted.length > 1 ? stockNow(ready).filter(({ name }) => name.includes(wanted) || name === groceryName(shop, wanted)) : [];
+    found.hidden = wanted.length < 2;
+    found.textContent = rows.length ? `יש בבית: ${rows.map((other) => `${other.name}${other.left === null ? '' : `, ${leftText(shop, other)}`}`).join(' · ')}` : `לא רשום שיש ${wanted} בבית.`;
+  };
+  input.addEventListener('input', look);
+
   const row = (line) => {
-    const text = line.text ? `${line.name}: ${line.text}` : line.name;
-    const box = checkbox(`קניתי: ${text}`, false, () => { box.disabled = true; buy(line); });
-    return h('li', {}, h('label', { class: 'shop' }, box, h('span', {}, text)),
-      line.byHand && iconButton('trash', `מחיקה: ${line.name}`, () => change((kitchen) => removeGrocery(kitchen, line.name))));
+    const done = bought.get(line.name);
+    const { text: amount } = purchase(shop, line);
+    const text = amount ? `${line.name}: ${amount}` : line.name;
+    const box = checkbox(`קניתי: ${text}`, Boolean(done), () => { box.disabled = true; if (done) undo(done); else buy(line); });
+    return h('li', { class: done ? 'bought' : '' }, h('label', { class: 'shop' }, box, h('span', {}, text)),
+      done && iconButton('write', `כמות אחרת: ${line.name}`, () => openStock(shop, change, line.name)),
+      !done && line.byHand && iconButton('trash', `מחיקה: ${line.name}`, () => change((kitchen) => removeGrocery(kitchen, line.name))));
   };
   const list = h('div', { class: 'stack' });
   const draw = () => {
-    const { lines, leftOut } = shoppingList(menus, state.meals, shop, state.profile.kitchen, now);
+    const { lines, leftOut } = shoppingList(menus, state.meals, shop, state.profile.kitchen, stockNow(ready));
+    // A line that was ticked by mistake is where it was
+    const shown = [...lines.filter(({ name }) => !bought.has(name)), ...[...bought.values()].map(({ line }) => line)];
+    const home = leftOut.filter((name) => !bought.has(name));
     redraw(list,
-      lines.length
-        ? h('section', { class: 'card shop-groups' }, byGroup(lines, shop).map((group) => h('div', {}, h('h3', {}, group.name), h('ul', { class: 'shop-list' }, group.lines.map(row)))))
+      shown.length
+        ? h('section', { class: 'card shop-groups' }, byGroup(shown, shop).map((group) => h('div', {}, h('h3', {}, group.name), h('ul', { class: 'shop-list' }, group.lines.map(row)))))
         : h('p', {}, 'אין כרגע מה לקנות.'),
       h('details', { class: 'card' }, h('summary', {}, 'איך הרשימה נבנית'),
-        h('p', { class: 'small' }, 'לתפריט של שבעת הימים הקרובים, כולל היום, ומה שהוספת. ארוחה שמבשלים ליומיים נספרת לשני הימים. מוצר בלי כמות: מספיקה אריזה אחת.'),
-        leftOut.length > 0 && h('p', { class: 'small' }, `לא ברשימה, כי יש בבית: ${leftOut.sort((a, b) => a.localeCompare(b, 'he')).join(', ')}`)),
-      last && h('div', { class: 'undo', role: 'status' }, h('span', { class: 'grow' }, `${last.name}: עבר ל"יש לי בבית"`), h('button', { type: 'button', onClick: undo }, 'ביטול')));
+        h('p', { class: 'small' }, 'מה שהתפריט צריך לשבעת הימים הקרובים, פחות מה שנשאר בבית, ומה שהוספת. כל יום נכנס לרשימה יום חדש. מה שסומן נכנס למלאי, ומה שבישלת או אכלת יורד ממנו.'),
+        home.length > 0 && h('p', { class: 'small' }, `לא ברשימה, כי יש בבית: ${home.sort((a, b) => a.localeCompare(b, 'he')).join(', ')}`)));
   };
-  redraw(body, form, list);
+  const homeButton = h('button', { type: 'button', class: 'btn second', onClick: () => openHomeList(shop, change) }, 'מה כבר יש בבית?');
+  redraw(body, form, found, homeButton, list);
   draw();
   return h('div', { class: 'screen compact' }, screenHead('רשימת קניות'), foodTabs('shopping'), body);
 }

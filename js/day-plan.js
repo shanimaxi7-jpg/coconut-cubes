@@ -3,8 +3,9 @@
 // 2. Fresh food that has to be cooked soon brings a meal that uses it.
 // 3. The rest of the day changes only when the calories of the day would go over the target.
 import { DRINK, ONLY_BY_CHOICE, SLOTS, dayTotals, timeOn, timeText } from './calc.js';
-import { atHome, groupOf, ingredientName } from './groceries.js';
+import { groupOf, ingredientName } from './groceries.js';
 import { freshness, goodUntil, isFrozen, shelf } from './kitchen.js';
+import { stockAt } from './stock.js';
 
 // When each meal ends, and when a dish is about to be eaten in it
 const ENDS = { breakfast: '11:00', lunch: '16:00', snack: '18:30', dinner: '24:00' };
@@ -93,7 +94,7 @@ export function planDay({ day, meals, kitchen, shop, history, target, ready = []
 
   // Everything else: the menu, or another meal instead of it
   const rest = open.filter((slot) => !plan[slot]);
-  const names = new Set(['מים', ...atHome(kitchen, day.date).map((row) => row.name), ...kitchen.items.filter((item) => !isFrozen(item) && freshness(item, now) !== 'over').map((item) => ingredientName(shop, item.name).name)]);
+  const names = new Set(['מים', ...stockAt({ kitchen, history, meals, shop, now: day.date }).map((row) => row.name), ...kitchen.items.filter((item) => !isFrozen(item) && freshness(item, now) !== 'over').map((item) => ingredientName(shop, item.name).name)]);
   const fresh = new Map(kitchen.items.filter((item) => !isFrozen(item) && freshness(item, now) === 'soon' && !isDish(shop, item))
     .map((item) => [ingredientName(shop, item.name).name, item]).filter(([name]) => name !== 'לימונים'));
   const ingredientsOf = (id) => (meals.find((meal) => meal.id === id)?.ingredients ?? []).map(({ item }) => ingredientName(shop, item));

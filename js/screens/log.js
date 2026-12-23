@@ -6,6 +6,9 @@ import { timesMore } from '../amounts.js';
 import { nutrition } from '../meal-view.js';
 import { busy, field, h, iconButton, numberInput, openSheet, readNumber, redraw, saveFailed, toast } from '../ui.js';
 
+// Null when the assistant did not say it, and then it is worked out from the name
+export const usesOfAll = (items) => (items.some((item) => item.uses) ? items.flatMap((item) => item.uses ?? []) : undefined);
+
 const emptyItem = () => ({ name: '', amount: '', calories: null, protein: null });
 
 // One food in the list. When its name or amount changes, its numbers follow: by the amount when that is
@@ -22,8 +25,13 @@ function foodRow(item, { byHand, onChange, onEstimate, onRemove }) {
 
   const read = () => ({
     name: name.value.trim(), amount: amount.value.trim(), calories: Math.round(readNumber(calories) || 0), protein: Math.round(readNumber(protein) || 0),
-    ...(typed && { typed: true }),
+    ...(typed && { typed: true }), ...usesNow(),
   });
+  // What the food took from the groceries at home. It follows the amount, and another food has none of its own.
+  const usesNow = () => {
+    const times = name.value.trim() !== base.name || !base.uses ? null : amount.value.trim() === base.amount ? 1 : timesMore(base.amount, amount.value.trim());
+    return times === null ? {} : { uses: base.uses.map((use) => ({ name: use.name, grams: Math.round(use.grams * times) })) };
+  };
   const setNumbers = (values) => {
     calories.value = values.calories === null ? '' : String(Math.round(values.calories));
     protein.value = values.protein === null ? '' : String(Math.round(values.protein));
@@ -33,7 +41,7 @@ function foodRow(item, { byHand, onChange, onEstimate, onRemove }) {
   let kept = byHand;
   let isStale = false;
   // The food that the numbers belong to
-  let base = { name: name.value.trim(), amount: amount.value.trim(), calories: item.calories, protein: item.protein };
+  let base = { name: name.value.trim(), amount: amount.value.trim(), calories: item.calories, protein: item.protein, uses: item.uses };
 
   const foodChanged = () => {
     const now = read();
@@ -76,7 +84,7 @@ function foodRow(item, { byHand, onChange, onEstimate, onRemove }) {
       typed = false;
       kept = false;
       setNumbers(sumItems(result.items));
-      base = { ...read(), name: food.name, amount: food.amount };
+      base = { ...read(), name: food.name, amount: food.amount, uses: usesOfAll(result.items) };
       say(h('small', {}, 'המספרים חושבו מחדש.'));
       onEstimate();
       return true;

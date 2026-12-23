@@ -26,6 +26,15 @@ const readFood = (item) => ({
   protein: Math.round(number(item.protein, 0, 500, 'protein')),
 });
 
+// What a food took from the groceries at home. It is only an extra, so a wrong row is left out and nothing fails.
+function readEaten(item) {
+  const food = readFood(item);
+  if (!Array.isArray(item.uses)) return food;
+  const uses = item.uses.filter((use) => typeof use?.name === 'string' && use.name.trim() && Number.isFinite(use.grams) && use.grams > 0 && use.grams <= 10000)
+    .slice(0, 20).map((use) => ({ name: use.name.trim().slice(0, 60), grams: Math.round(use.grams) }));
+  return { ...food, uses };
+}
+
 const readMeal = (meal) => ({
   name: string(meal?.name, 120, 'meal name'),
   calories: Math.round(number(meal.calories, 1, 3000, 'meal calories')),
@@ -60,7 +69,7 @@ const mealHasDairy = (meal) => hasDairy(meal.name) || meal.ingredients.some((ing
 
 export function readEstimate(result, mustAnswer) {
   if (result.status === 'question' && !mustAnswer) return { question: string(result.question, 300, 'question') };
-  const items = array(result.items, 1, 20, 'items').map(readFood);
+  const items = array(result.items, 1, 20, 'items').map(readEaten);
   return { estimated: true, items, total: sumItems(items) };
 }
 
@@ -90,7 +99,7 @@ function readChange({ meal_change: mealChange, workout_change: workout, food_log
   const readSlot = (slot) => { if (!SLOT_IDS.includes(slot)) throw bad('slot'); return slot; };
   const readDate = (date) => { if (!/^\d{4}-\d\d-\d\d$/.test(date) || date < now || date > addDays(now, 6)) throw bad('date'); return date; };
 
-  if (log?.items?.length) return { kind: 'log', date: now, slot: readSlot(log.slot), items: array(log.items, 1, 20, 'items').map(readFood) };
+  if (log?.items?.length) return { kind: 'log', date: now, slot: readSlot(log.slot), items: array(log.items, 1, 20, 'items').map(readEaten) };
   if (mealChange?.meal) return { kind: 'meal', date: readDate(mealChange.date), slot: readSlot(mealChange.slot), meal: readMeal(mealChange.meal) };
   if (!workout?.type) return null;
 

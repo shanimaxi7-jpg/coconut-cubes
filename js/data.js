@@ -1,6 +1,7 @@
 // Reading and saving. Row Level Security limits every call to the signed-in user.
 import { supabase } from './supabase.js';
 import { DAYS } from './groceries.js';
+import { isOldKitchen, stockAt, upgradeKitchen } from './stock.js';
 import { returnPortion, takePortion } from './kitchen.js';
 import { hold } from './update.js';
 import { SLOTS, addDays, addEntry, goalReachedOn, isCookedAlready, isReplaced, menuForDate, planWeeks, today, weekStart, weekday, workoutForDate } from './calc.js';
@@ -58,6 +59,17 @@ export async function loadKitchen() {
   const { kitchen } = check(await supabase.from('profile').select('kitchen').eq('user_id', state.userId).single());
   state.profile = { ...state.profile, kitchen };
 }
+
+// Returns the shop file. Purchases of the first version get an amount here, once.
+// fresh: reads the kitchen again, because it may have changed on the other device.
+export async function readyKitchen({ fresh = true } = {}) {
+  const [shopFile] = await Promise.all([loadShop(), fresh && loadKitchen()]);
+  if (isOldKitchen(state.profile.kitchen)) await updateKitchen((kitchen) => upgradeKitchen(kitchen, shopFile, state.meals));
+  return shopFile;
+}
+
+// What is at home now. ready: from comingMenus.
+export const stockNow = (ready = []) => stockAt({ kitchen: state.profile.kitchen, history: state.history, meals: state.meals, shop, now: today(), ready });
 
 // Saves only if nobody else saved in the meantime. Otherwise it reloads and applies the change again.
 export const updateKitchen = (change) => hold(saveKitchen(change));
@@ -219,13 +231,21 @@ export async function addMeal(slot, { name, calories, protein, ingredients, step
   return meal;
 }
 
-// The menus of the coming seven days, without meals that were already eaten today
+// menus: of the coming seven days, without meals that were already eaten today.
+// ready: meals that were cooked for them the day before.
 export async function comingMenus() {
   const now = today();
   const [yesterday, ...list] = await Promise.all(Array.from({ length: DAYS + 1 }, (_, index) => getDay(addDays(now, index - 1))));
-  return list.map((day, index) => Object.fromEntries(SLOTS
-    .filter(({ id }) => day.menu[id] && !isCookedAlready(list[index - 1] ?? yesterday, day, id, state.meals) && !isReplaced(day.food_log, id) && !day.food_log.some((entry) => entry.slot === id && entry.source === 'menu'))
+  const ready = [];
+  const menus = list.map((day, index) => Object.fromEntries(SLOTS
+    .filter(({ id }) => day.menu[id] && !isReplaced(day.food_log, id) && !day.food_log.some((entry) => entry.slot === id && entry.source === 'menu'))
+    .filter(({ id }) => {
+      if (!isCookedAlready(list[index - 1] ?? yesterday, day, id, state.meals)) return true;
+      ready.push(state.meals.find((meal) => meal.id === day.menu[id].id));
+      return false;
+    })
     .map(({ id }) => [id, day.menu[id]])));
+  return { menus, ready };
 }
 
 // ---- Changing the workout of one day ----

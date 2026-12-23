@@ -1,6 +1,5 @@
 // The rules of the shopping list and of the groceries at home. No page code here.
 // shop: the file data/shopping.json, with the products and how they are sold, and the groups.
-import { addDays, round1 } from './calc.js';
 
 export const DAYS = 7;
 const OTHER = 'שונות';
@@ -21,7 +20,18 @@ function findProduct({ products }, name) {
   return best?.product;
 }
 
-const productNamed = (shop, name) => shop.products.find((product) => product.name === name);
+export const productNamed = (shop, name) => shop.products.find((product) => product.name === name);
+
+// The product that a text speaks about. In "2 hard eggs" it is not the first word.
+// fromStart: only when the text begins with it, so a cake with apples is not apples.
+export function productIn(shop, text, fromStart = false) {
+  const words = plainName(text).split(' ');
+  for (let index = 0; index < (fromStart ? 1 : words.length); index += 1) {
+    const product = findProduct(shop, words.slice(index).join(' '));
+    if (product) return product;
+  }
+  return null;
+}
 
 // How an ingredient, or food in the fridge, is called in the lists
 export function ingredientName(shop, text) {
@@ -71,20 +81,10 @@ export function setPlace(kitchen, name, place) {
 
 // ---- Groceries at home ----
 
-// kitchen.home: rows of { name, covers, amount }. Oil and salt stay until they run out, and covers is null.
-// Tomatoes are bought for the menu of a week: covers is its last day, and amount is how much was needed.
+// kitchen.home: what is at home, in grams. The rules are in stock.js.
 // kitchen.to_buy: names that were added by hand.
 
-export const atHome = (kitchen, now) => kitchen.home.filter((row) => !row.covers || row.covers >= now);
-
 const without = (rows, name) => rows.filter((row) => row.name !== name);
-
-export function setAtHome(kitchen, shop, name, now, amount = null) {
-  const product = productNamed(shop, name);
-  const forWeek = amount !== null || (product && !product.asNeeded);
-  kitchen.home = [...without(atHome(kitchen, now), name), { name, covers: forWeek ? addDays(now, DAYS - 1) : null, amount }];
-  kitchen.to_buy = kitchen.to_buy.filter((other) => other !== name);
-}
 
 export function setToBuy(kitchen, name) {
   kitchen.to_buy = [...kitchen.to_buy.filter((other) => other !== name), name];
@@ -109,65 +109,39 @@ export function restoreGrocery(kitchen, { name, row, toBuy }) {
 
 // About how many grams there are in one of each. A piece of a product comes from the product itself.
 const UNIT_GRAMS = { גרם: 1, 'מ"ל': 1, כפית: 5, כף: 15, פרוסה: 35 };
-const LIQUID = 'מ"ל';
+// Missing less than this part of one piece, or of what is needed, is not a reason to go to the shop
+const SMALL_PIECE = 0.35;
+const SMALL_PART = 0.1;
 
-const upTo = (value, step) => Math.ceil(round1(value) / step) * step;
-const kilos = (value, big, small) => (value >= 1000 ? `${round1(upTo(value, 100) / 1000)} ${big}` : `${value} ${small}`);
-
-function amountText({ product, grams, liquid, others }) {
-  if (product?.asNeeded) return '';
-  if (product?.piece) {
-    // A little more than a whole number does not need another one
-    const count = Math.max(1, Math.ceil(grams / product.piece - 0.15));
-    return count === 1 && product.one ? product.one : [count, product.many].filter(Boolean).join(' ');
-  }
-  const weight = upTo(grams, grams < 50 ? 10 : 50);
-  const parts = [...others].map(([unit, count]) => (unit === 'יחידה' ? String(Math.ceil(count)) : `${round1(count)} ${unit}`));
-  if (weight) parts.unshift(liquid ? kilos(weight, 'ליטר', 'מ"ל') : kilos(weight, 'ק"ג', 'גרם'));
-  return parts.join(' ועוד ');
-}
-
-// menus: the menus of the coming days, from today. Every ingredient is one line, also when the meals
-// use different units or wordings. Returns the lines to buy, and the names that are left out.
-export function shoppingList(menus, meals, shop, kitchen, now) {
-  const home = new Map(atHome(kitchen, now).map((row) => [row.name, row]));
+// menus: the menus of the coming days, from today. stock: what is left at home, from stock.js.
+// Every ingredient is one line, also when the meals use different units or wordings.
+// Returns the lines to buy, with what is still missing, and the names that are left out.
+export function shoppingList(menus, meals, shop, kitchen, stock) {
+  const home = new Map(stock.map((row) => [row.name, row]));
   const items = new Map();
-  for (const [index, menu] of menus.entries()) {
-    const date = addDays(now, index);
-    for (const { id } of Object.values(menu)) {
-      for (const { item, amount, unit } of meals.find((meal) => meal.id === id)?.ingredients ?? []) {
-        const plain = plainName(item);
-        const product = findProduct(shop, plain);
-        const name = product?.name ?? plain;
-        const line = items.get(name) ?? { product, needed: 0, grams: 0, liquid: false, others: new Map(), covered: 0 };
-        const unitGrams = UNIT_GRAMS[unit] ?? product?.piece;
-        const value = Number(amount) * (unitGrams ?? 1);
-        line.needed += value;
-        items.set(name, line);
-        if (unit === LIQUID) line.liquid = true;
-
-        // What is at home is used first. Only what goes over it has to be bought.
-        const row = home.get(name);
-        let left = value;
-        if (row && (!row.covers || date <= row.covers)) {
-          const available = row.amount === null ? Infinity : Math.max(0, row.amount - line.covered);
-          line.covered += value;
-          left = Math.max(0, value - available);
-        }
-        if (round1(left) <= 0) continue;
-        if (unitGrams) line.grams += left;
-        else line.others.set(unit, (line.others.get(unit) ?? 0) + left);
-      }
+  for (const { id } of menus.flatMap((menu) => Object.values(menu))) {
+    for (const { item, amount, unit } of meals.find((meal) => meal.id === id)?.ingredients ?? []) {
+      const plain = plainName(item);
+      const product = findProduct(shop, plain);
+      const name = product?.name ?? plain;
+      const line = items.get(name) ?? { product, needed: 0, others: new Map() };
+      const unitGrams = UNIT_GRAMS[unit] ?? product?.piece;
+      if (unitGrams) line.needed += Number(amount) * unitGrams;
+      else line.others.set(unit, (line.others.get(unit) ?? 0) + Number(amount));
+      items.set(name, line);
     }
   }
 
   const lines = [];
   const leftOut = [];
-  for (const [name, line] of items) {
-    if (line.grams || line.others.size || kitchen.to_buy.includes(name)) lines.push({ name, needed: round1(line.needed), text: amountText(line), byHand: false });
-    else leftOut.push(name);
+  for (const [name, { product, needed, others }] of items) {
+    const row = home.get(name);
+    const missing = row?.left === null ? 0 : Math.max(0, needed - (row?.left ?? 0));
+    const isSmall = row && (missing <= needed * SMALL_PART || missing <= (product?.piece ?? 0) * SMALL_PIECE);
+    if ((row && isSmall) && !kitchen.to_buy.includes(name)) leftOut.push(name);
+    else lines.push({ name, missing: Math.round(missing || needed), others: [...others], byHand: false });
   }
-  for (const name of kitchen.to_buy) if (!items.has(name)) lines.push({ name, needed: null, text: '', byHand: true });
+  for (const name of kitchen.to_buy) if (!items.has(name)) lines.push({ name, missing: null, others: [], byHand: true });
   return { lines, leftOut };
 }
 

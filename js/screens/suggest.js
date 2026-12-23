@@ -1,6 +1,6 @@
 // Ideas for a meal: a few options at a time, and choosing one adds it to the day
 import { addEntry } from '../calc.js';
-import { loadKitchen, loadShop, state, updateDay, updateKitchen } from '../data.js';
+import { readyKitchen, state, updateDay, updateKitchen } from '../data.js';
 import { nutrition, recipe } from '../meal-view.js';
 import { setToBuy } from '../groceries.js';
 import { suggestNow } from '../suggest.js';
@@ -34,7 +34,7 @@ export async function openSuggestions({ day, left, ready, onSaved }) {
   }));
 
   try {
-    const [shop] = await Promise.all([loadShop(), loadKitchen()]);
+    const shop = await readyKitchen();
     const { fits, home, ideas } = suggestNow({ day, left, ready, shop, history: state.history, meals: state.meals, kitchen: state.profile.kitchen });
     const first = { home: 0, ideas: 0 };
 
