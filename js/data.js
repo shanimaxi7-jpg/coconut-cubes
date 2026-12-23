@@ -81,7 +81,8 @@ async function saveKitchen(change) {
 // ---- Eating a ready portion from the fridge ----
 
 // The portion is taken first, so the last one cannot be eaten twice from two devices
-export async function eatPortion(date, slot, item) {
+// numbers: the calories and the protein of the portion, when the dish was saved without them
+export async function eatPortion(date, slot, item, { calories, protein } = item) {
   const id = crypto.randomUUID();
   const { portions, ...box } = item;
   await updateKitchen((kitchen) => takePortion(kitchen, item.id));
@@ -90,7 +91,7 @@ export async function eatPortion(date, slot, item) {
       if (day.food_log.some((entry) => entry.id === id)) return;
       day.food_log = addEntry(day.food_log, {
         id, slot, source: 'fridge', box, place: 'home', estimated: true, photo_path: null, time: new Date().toISOString(),
-        items: [{ name: item.name, amount: 'מנה', calories: item.calories, protein: item.protein ?? 0 }],
+        items: [{ name: item.name, amount: 'מנה', calories, protein: protein ?? 0 }],
       });
     });
   } catch (error) {
@@ -201,7 +202,7 @@ export async function syncGoal() {
 
 export async function setMeal(date, slot, meal) {
   if (date <= today()) {
-    await updateDay(date, (day) => { day.menu[slot] = { id: meal.id, name: meal.name, calories: meal.calories, protein: meal.protein }; });
+    await updateDay(date, (day) => { day.menu[slot] = { id: meal.id, name: meal.name, calories: meal.calories, protein: meal.protein, chosen: true }; });
     return;
   }
   const plan = structuredClone(state.profile.menu_plan);

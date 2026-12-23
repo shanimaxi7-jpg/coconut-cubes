@@ -1,19 +1,17 @@
 // The physiotherapy exercises: apart from the workouts, on fixed days, with a weekly count.
 // The exercises themselves are personal, so they are kept in the profile and not in this file.
-import { lastPhysio, physioDates, today, weekPhysio, weekStart } from '../calc.js';
+import { lastPhysio, physioDates, physioDone, today, weekPhysio, weekStart } from '../calc.js';
 import { state } from '../data.js';
 import { privatePicture } from '../private-picture.js';
-import { busy, checkbox, field, h, numberInput, openSheet, readNumber } from '../ui.js';
+import { busy, checkbox, field, h, icon, numberInput, openSheet, readNumber, row } from '../ui.js';
 
 const numbersText = ({ sets, reps }, perLeg) => [
   sets && (sets === 1 ? 'סט אחד' : `${sets} סטים`),
   reps && `${reps} חזרות${perLeg ? ' לכל רגל' : ''}`,
 ].filter(Boolean).join(' × ');
 
-// A day without physiotherapy on which a missed one is made up
-let madeUpOn = null;
-
-export function physioCard(day, change, draw) {
+// One row in the workouts. The exercises open in a panel, with the count of the week.
+export function physioRow(day, change, openPanel) {
   const { physio } = state.profile.workout_plan;
   if (!physio) return null;
   const locked = day.date > today();
@@ -21,15 +19,17 @@ export function physioCard(day, change, draw) {
   const count = weekPhysio(state.history, start, physio);
   const dates = physioDates(start, physio, state.profile.start_date);
   const isStarted = Object.values(day.physio).some((exercise) => exercise.done);
-  if (!dates.includes(day.date) && !isStarted && madeUpOn !== day.date) {
-    const isMissed = dates.filter((date) => date < day.date).length > count;
-    return isMissed && !locked && h('div', {}, h('button', { type: 'button', class: 'btn text', onClick: () => { madeUpOn = day.date; draw(); } }, 'להשלים פיזיותרפיה שלא עשיתי'));
-  }
-  return h('section', { class: 'card stack' },
-    h('h2', {}, 'פיזיותרפיה'),
-    h('p', {}, `השבוע: ${count} מתוך ${dates.length}${count >= dates.length ? ' ✓' : ''}`),
-    h('p', { class: 'small' }, 'פעם נספרת כשכל התרגילים של היום מסומנים.'),
-    ...physio.exercises.map((exercise) => exerciseRow(day, exercise, change, locked)));
+  const isPlanned = dates.includes(day.date) || isStarted;
+  // On another day it is shown only when one was missed
+  if (!isPlanned && (locked || dates.filter((date) => date < day.date).length <= count)) return null;
+  const doneToday = physio.exercises.filter(({ id }) => day.physio[id]?.done).length;
+  const week = `השבוע ${count} מתוך ${dates.length}${count >= dates.length ? ' ✓' : ''}`;
+  const open = () => openPanel('פיזיותרפיה', (now) => [
+    h('p', { class: 'small' }, `השבוע ${weekPhysio(state.history, start, physio)} מתוך ${dates.length}. פעם נספרת כשכל התרגילים של היום מסומנים.`),
+    h('div', { class: 'stack' }, physio.exercises.map((exercise) => exerciseRow(now, exercise, change, locked))),
+  ]);
+  return row({ lead: icon('arm'), name: isPlanned ? 'פיזיותרפיה' : 'להשלים פיזיותרפיה', note: `${doneToday} מתוך ${physio.exercises.length} תרגילים · ${week}`, onClick: open },
+    physioDone(day, physio) ? h('span', { class: 'flower' }) : icon('chevron'));
 }
 
 // The place of the picture is kept, so the text does not move when it arrives

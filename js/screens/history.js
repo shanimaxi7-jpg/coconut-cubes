@@ -1,5 +1,5 @@
 // Past days: a list, and one day in a panel with its food, photos, workout, weight and chat
-import { DAY_NAMES, DRINK, EXTRA, MEASURES, SLOTS, byTime, dayTotals, didSomething, eatenEntries, physioDone, shortDate, sumItems, timeText, today, weekday, workoutDone } from '../calc.js';
+import { DAY_NAMES, DRINK, EXTRA, MEASURES, NIGHT, SLOTS, byTime, dayTotals, didSomething, eatenEntries, physioDone, shortDate, sumItems, timeText, today, weekday, workoutDone } from '../calc.js';
 import { getDay, photoUrl, state } from '../data.js';
 import { nutrition } from '../meal-view.js';
 import { h, icon, openSheet, redraw } from '../ui.js';
@@ -36,7 +36,8 @@ export function historyCard() {
 
 export const measurementsText = (values) => MEASURES.filter(({ id }) => Number.isFinite(values[id])).map(({ id, name }) => `${name} ${values[id]} ס"מ`).join(' · ');
 
-async function openDay(date) {
+// Also opened from the menu
+export async function openDay(date) {
   const body = h('div', { class: 'stack' }, h('p', { role: 'status' }, 'טוען...'));
   openSheet(dayTitle(date), body);
   try {
@@ -45,7 +46,7 @@ async function openDay(date) {
       h('p', { class: 'strong' }, nutrition(roundTotals(dayTotals(day.food_log)))),
       day.weight !== null && h('p', {}, `שקילה: ${day.weight} ק"ג`),
       hasMeasurements(day) && h('p', {}, `היקפים: ${measurementsText(day.measurements)}`),
-      ...[...SLOTS, EXTRA, DRINK].map((slot) => meal(slot, eatenEntries(day.food_log).filter((entry) => entry.slot === slot.id).sort(byTime))),
+      ...[...SLOTS, EXTRA, NIGHT, DRINK].map((slot) => meal(slot, eatenEntries(day.food_log).filter((entry) => entry.slot === slot.id).sort(byTime))),
       workout(day),
       activityLines(day).map((line) => h('p', {}, `✓ ${line}`)),
       physioCount(day) > 0 && h('p', {}, physioText(day)),

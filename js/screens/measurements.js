@@ -2,7 +2,7 @@
 import { MEASURES, measurePoints, round1, shortDate, today } from '../calc.js';
 import { saveMeasurements, state } from '../data.js';
 import { chart } from '../chart.js';
-import { busy, field, h, numberInput, readNumber, redraw, saveFailed, toast } from '../ui.js';
+import { busy, field, h, numberInput, openSheet, readNumber, redraw, saveFailed, toast } from '../ui.js';
 import { measurementsText } from './history.js';
 
 let shown = MEASURES[0].id;
@@ -15,9 +15,11 @@ export function measurementsCard(onChange) {
       await saveMeasurements(date, values);
       toast(message);
       onChange();
+      return true;
     } catch (error) {
       console.error(error);
       saveFailed('ההיקפים');
+      return false;
     }
   };
 
@@ -35,11 +37,13 @@ export function measurementsCard(onChange) {
           h('button', { type: 'button', class: 'pill', 'aria-label': `גרף ${name}`, 'aria-pressed': String(id === current.id), onClick: () => { shown = id; draw(); } }, id === current.id ? `✓ ${name}` : name))),
         chart(current.points, { name: current.name, unit: 'ס"מ' }),
       ],
-      entryForm(save),
-      days.length > 0 && h('details', {}, h('summary', {}, 'כל המדידות'),
-        h('ul', { class: 'rows' }, days.map((row) => h('li', {},
-          h('span', {}, `${shortDate(row.date)}: ${measurementsText(row.measurements)}`),
-          h('button', { type: 'button', class: 'btn text', 'aria-label': `מחיקת המדידות מ-${shortDate(row.date)}`, onClick: () => save(row.date, null, 'המדידות נמחקו') }, 'מחיקה'))))));
+      h('div', { class: 'two' },
+        h('button', { type: 'button', class: 'btn', onClick: () => { const dialog = openSheet('מדידה חדשה', entryForm(save, () => dialog.close())); } }, 'מדידה חדשה'),
+        h('button', { type: 'button', class: 'btn second', disabled: !days.length, onClick: () => {
+          const dialog = openSheet('כל המדידות', h('ul', { class: 'rows' }, days.map((row) => h('li', {},
+            h('span', {}, `${shortDate(row.date)}: ${measurementsText(row.measurements)}`),
+            h('button', { type: 'button', class: 'btn text', 'aria-label': `מחיקת המדידות מ-${shortDate(row.date)}`, onClick: async () => { if (await save(row.date, null, 'המדידות נמחקו')) dialog.close(); } }, 'מחיקה')))));
+        } }, 'כל המדידות')));
   };
 
   draw();
@@ -53,7 +57,7 @@ function changeText(points) {
   return `(${change < 0 ? 'ירידה' : 'עלייה'} של ${Math.abs(change)} מההתחלה)`;
 }
 
-function entryForm(save) {
+function entryForm(save, close) {
   const date = h('input', { type: 'date', required: true, max: today() });
   date.value = today();
   const inputs = MEASURES.map(({ id, name }) => ({ id, name, input: numberInput(null, { min: '10', max: '250' }) }));
@@ -62,7 +66,7 @@ function entryForm(save) {
     event.preventDefault();
     const values = Object.fromEntries(inputs.map(({ id, input }) => [id, readNumber(input)]).filter(([, value]) => value !== null));
     if (!Object.keys(values).length) { toast('צריך למלא לפחות היקף אחד.', true); return; }
-    busy(button, () => save(date.value, values, 'ההיקפים נשמרו ✓'));
+    busy(button, async () => { if (await save(date.value, values, 'ההיקפים נשמרו ✓')) close(); });
   };
   return h('form', { class: 'stack', onSubmit: submit },
     field('תאריך המדידה', date),

@@ -2,7 +2,7 @@
 import { DAY_NAMES, shortDate, weekday } from '../calc.js';
 import { FEELINGS, performances, plannedTarget, stepOf, suggest } from '../coach.js';
 import { saveProfile, state } from '../data.js';
-import { busy, checkbox, field, h, icon, numberInput, openSheet, readNumber, saveFailed, toast } from '../ui.js';
+import { busy, checkbox, field, h, icon, numberInput, openSheet, readNumber, row, saveFailed, toast } from '../ui.js';
 
 // An exercise that was added in the chat is not in the file, so it carries its own name
 export const exerciseInfo = (exercise) => state.exercises[exercise.exercise_id] ?? { name: exercise.name };
@@ -28,39 +28,42 @@ const valuesFor = (exercise, advice, byReps) => ({
   weight: exercise.done ? exercise.weight : exercise.weight ?? advice.weight,
 });
 
+// Only the exercise that was just ticked asks how it felt
+let justDone = null;
+
 const sameExercise = (id) => (item) => item.exercise_id === id && !item.moved_to;
 
 export function exerciseRow(day, exercise, change, locked) {
-  const { info, target, last, advice } = adviceFor(exercise, day.date);
-  if (exercise.moved_to) {
-    return h('div', { class: 'exercise' }, h('p', { class: 'meal-name' }, h('span', { class: 'strong' }, info.name), h('small', {}, `הועבר ל${dayName(exercise.moved_to)}`)));
-  }
+  const { info, target, advice } = adviceFor(exercise, day.date);
   const id = exercise.exercise_id;
+  const lead = info.image && h('img', { src: info.image, alt: '', loading: 'lazy' });
+  if (exercise.moved_to) return row({ lead, name: info.name, note: `הועבר ל${dayName(exercise.moved_to)}` });
   const byReps = info.bodyweight && advice.weight === null;
   const values = valuesFor(exercise, advice, byReps);
   const set = (fields) => change((next) => { Object.assign(next.workout.exercises.find(sameExercise(id)), fields); });
-  const toggle = () => set(exercise.done ? { done: false } : { ...values, target: { sets: target.sets, reps: byReps ? values.reps : target.reps }, done: true });
-  const isSuggested = !exercise.done && exercise.weight === null;
-  const arrow = isSuggested ? ARROWS[advice.move] : '';
-  const action = locked ? 'תמונה' : 'תמונה ורישום';
+  const key = `${day.date} ${id}`;
+  const toggle = () => {
+    justDone = exercise.done ? null : key;
+    return set(exercise.done ? { done: false } : { ...values, target: { sets: target.sets, reps: byReps ? values.reps : target.reps }, done: true });
+  };
+  const feel = (value) => {
+    justDone = null;
+    if (value === 'pain') toast('אם זה עדיין כואב, לעצור כאן ולשאול בפיזיותרפיה.');
+    set({ feel: value });
+  };
+  const arrow = !exercise.done && exercise.weight === null ? ARROWS[advice.move] : '';
   const open = () => (locked
     ? openSheet(info.name, h('div', { class: 'stack' }, exercisePicture(info), coachLine(advice, info, byReps)))
     : openExercise(exercise, day.date, change));
+  const note = [`${values.sets}×${values.reps}${byReps ? arrow : ''}`, exercise.note, exercise.moved_from && `הועבר מ${dayName(exercise.moved_from)}`, exercise.done && feelingName(exercise.feel)].filter(Boolean).join(' · ');
+  const weight = values.weight !== null ? `${values.weight} ק"ג${arrow}` : !locked && !byReps && '+ משקל';
 
-  return h('div', { class: 'exercise with-more' },
-    info.image && h('img', { class: 'exercise-image', src: info.image, alt: '', loading: 'lazy' }),
-    h('button', { type: 'button', class: 'meal-name', 'aria-label': `${info.name}, ${exerciseNumbers(values)}. ${action}`, onClick: open },
-      h('span', { class: 'strong' }, info.name), h('small', {}, `${values.sets} סטים × ${values.reps} חזרות${byReps ? arrow : ''}`),
-      values.weight !== null ? h('span', { class: 'tag weight-tag' }, weightText(values.weight, info) + arrow)
-        : !locked && !byReps && h('span', { class: 'tag weight-tag' }, '+ משקל'),
-      exercise.note && h('small', {}, exercise.note),
-      exercise.moved_from && h('small', {}, `הועבר מ${dayName(exercise.moved_from)}`)),
-    h('span', { class: 'check-area' }, checkbox(`ביצעתי: ${info.name}`, exercise.done, toggle, { disabled: locked })),
-    !exercise.done && last && advice.move !== 'first' && h('p', { class: 'more small' }, advice.reason),
-    exercise.done && !locked && (exercise.feel
-      ? h('p', { class: 'more small' }, `הרגיש: ${feelingName(exercise.feel)}`, exercise.feel === 'pain' && '. אם זה עדיין כואב, לעצור כאן ולשאול בפיזיותרפיה.')
-      : h('div', { class: 'more feelings' }, h('span', { class: 'small' }, 'איך זה הרגיש?'),
-        feelingPills(info.name, null, (feel) => set({ feel })))));
+  return [
+    row({ lead, name: info.name, note, onClick: open, label: `${info.name}, ${exerciseNumbers(values)}. ${locked ? 'תמונה' : 'תמונה ורישום'}` },
+      weight && h('span', { class: 'tag weight-tag', 'aria-hidden': 'true' }, weight),
+      h('span', { class: 'check-area' }, checkbox(`ביצעתי: ${info.name}`, exercise.done, toggle, { disabled: locked }))),
+    exercise.done && justDone === key && !exercise.feel && h('div', { class: 'feelings' }, h('span', { class: 'small' }, 'איך היה?'), feelingPills(info.name, null, feel)),
+  ];
 }
 
 const feelingPills = (name, chosen, onPick) => h('div', { class: 'four', role: 'group', 'aria-label': `איך הרגיש: ${name}` }, FEELINGS.map((feeling) =>

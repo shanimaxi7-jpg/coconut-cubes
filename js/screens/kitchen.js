@@ -1,9 +1,10 @@
 // My kitchen: a picture of the fridge and the freezer with what is inside, and the groceries at home
-import { EXTRA, SLOTS, DAY_NAMES, shortDate, sumItems, today, weekday } from '../calc.js';
+import { EXTRA, NIGHT, SLOTS, DAY_NAMES, shortDate, sumItems, today, weekday } from '../calc.js';
 import { askAi } from '../ai.js';
 import { nutrition } from '../meal-view.js';
 import { eatPortion, loadKitchen, loadShop, state, updateKitchen } from '../data.js';
 import { PLACES, atHome, groceryName, groupOf, placeOf, removeGrocery, setAtHome, setPlace, setToBuy } from '../groceries.js';
+import { dishNumbers, isFood } from '../day-plan.js';
 import { boxPicture } from '../food-pictures.js';
 import { KINDS, STATES, edible, freshness, goodUntil, isFrozen, moveTo, shelf, suggestedKeep } from '../kitchen.js';
 import { busy, field, h, icon, iconButton, numberInput, openSheet, readNumber, redraw, saveFailed, screenHead, toast } from '../ui.js';
@@ -51,7 +52,7 @@ export async function renderKitchen(page) {
   // The place can be set only when the page has a width
   if (page) new ResizeObserver((_, observer) => { if (view.clientWidth) { observer.disconnect(); goTo(page, true); } }).observe(view);
   // The button adds to the page that is shown
-  const add = h('button', { type: 'button', class: 'head-button', 'aria-label': 'להכניס אוכל', onClick: () => (shownPage ? openGrocery(shop, change) : openForm(null, change, null, () => openGrocery(shop, change))) }, icon('plus'), 'להכניס');
+  const add = h('button', { type: 'button', class: 'head-button', 'aria-label': 'להכניס אוכל', onClick: () => (shownPage ? openGrocery(shop, change) : openForm(null, change, null, () => openGrocery(shop, change))) }, icon('plus'), h('span', {}, 'להכניס'));
   return h('div', { class: 'screen kitchen' }, screenHead('המטבח שלי', add), top, view);
 }
 
@@ -96,7 +97,8 @@ function fridge(shop, change) {
   });
 }
 
-export const portionsText = ({ portions }) => (portions === 1 ? 'נשארה מנה אחת' : `נשארו ${portions} מנות`);
+const portionsText = ({ portions }) => (portions === 1 ? 'נשארה מנה אחת' : `נשארו ${portions} מנות`);
+export const leftText = (item) => [item.portions > 0 && portionsText(item), untilText(item)].filter(Boolean).join(' · ');
 const portionNumbers = (item) => `למנה: ${nutrition({ calories: item.calories, protein: item.protein ?? 0 })}`;
 
 // Short enough for a shelf. The whole text is read aloud, and is shown when the box is opened.
@@ -146,60 +148,87 @@ function openItem(item, change) {
 
 // ---- Eating a portion ----
 
-// A box without numbers is completed first, because the meal is counted in the day
+const ALL_MEALS = [...SLOTS, EXTRA, NIGHT];
+
 function chooseSlot(item, change) {
-  if (!Number.isFinite(item.calories)) {
-    openForm(item, change, 'כדי שהמנה תיספר ביום, צריך להשלים כאן קלוריות למנה.');
-    return;
-  }
-  const dialog = openSheet('לאיזו ארוחה?', h('div', { class: 'stack' }, h('p', {}, `${item.name} · ${portionNumbers(item)}`),
-    [...SLOTS, EXTRA].map((slot) => {
+  const dialog = openSheet('לאיזו ארוחה?', h('div', { class: 'stack' }, h('p', {}, [item.name, Number.isFinite(item.calories) && portionNumbers(item)].filter(Boolean).join(' · ')),
+    ALL_MEALS.map((slot) => {
       const button = h('button', { type: 'button', class: 'btn second', onClick: () => busy(button, async () => {
-        if (await eat(today(), slot.id, item)) dialog.close();
+        if (await eatDish(today(), slot.id, item)) dialog.close();
         await change();
       }) }, slot.name);
       return button;
     })));
 }
 
-async function eat(date, slot, item) {
+// A dish that was saved without numbers is estimated when it is eaten: from what went into it, or from similar food
+async function numbersOf(item) {
+  const similar = dishNumbers(item, state.history, state.meals);
+  if (similar && (!similar.isRough || !item.recipe)) return similar;
   try {
-    await eatPortion(date, slot, item);
-    toast(`${item.name}: נוסף ליום ✓`);
+    const text = [`מנה אחת של ${item.name}`, item.recipe && `בכל הכמות שהכנתי, שמספיקה לכמה מנות: ${item.recipe}`].filter(Boolean).join('. ').slice(0, 600);
+    const { items, question } = await askAi('estimate_text', { text });
+    if (!question && items?.length) return { ...sumItems(items), isRough: true };
+  } catch (error) {
+    console.error(error);
+  }
+  return similar;
+}
+
+async function saveChange(mutate) {
+  try {
+    await updateKitchen(mutate);
     return true;
+  } catch (error) {
+    console.error(error);
+    saveFailed();
+    return false;
+  }
+}
+
+// Returns whether it was saved
+export async function eatDish(date, slot, item) {
+  const numbers = await numbersOf(item);
+  if (!numbers) {
+    openForm(item, saveChange, 'לא הצלחתי להעריך את המנה. אפשר להשלים כאן קלוריות, ואז לסמן שאכלת.');
+    return false;
+  }
+  const calories = Math.round(numbers.calories);
+  try {
+    await eatPortion(date, slot, item, { calories, protein: Math.round(numbers.protein) });
   } catch (error) {
     console.error(error);
     toast('המנה לא נרשמה. אולי היא כבר נאכלה, או שאין חיבור לאינטרנט.', true);
     return false;
   }
+  toast(numbers.isRough ? `${item.name}: נרשם לפי הערכה, ${calories} קלוריות ✓` : `${item.name}: נוסף ליום ✓`);
+  if (!item.portions) askIfLeft(item);
+  return true;
+}
+
+// Without a count of the portions only Shani knows if something is left
+function askIfLeft(item) {
+  const button = h('button', { type: 'button', class: 'btn second', onClick: () => busy(button, async () => {
+    if (await saveChange((kitchen) => { kitchen.items = kitchen.items.filter(({ id }) => id !== item.id); })) dialog.close();
+  }) }, 'נגמר');
+  const dialog = openSheet(`נשאר עוד ${item.name}?`, h('div', { class: 'two' },
+    h('button', { type: 'button', class: 'btn', onClick: () => dialog.close() }, 'נשאר'), button));
 }
 
 // Opened from a meal in "My day"
-export function openPortions(date, slot, onSaved) {
-  const boxes = edible(state.profile.kitchen.items);
-  const change = async (mutate) => {
-    try {
-      if (mutate) await updateKitchen(mutate);
-      return true;
-    } catch (error) {
-      console.error(error);
-      saveFailed();
-      return false;
-    } finally {
-      onSaved();
-    }
-  };
+export async function openPortions(date, slot, onSaved) {
+  const shop = await loadShop();
+  const boxes = edible(state.profile.kitchen.items).filter((item) => isFood(shop, item));
   const pick = async (item) => {
-    if (!Number.isFinite(item.calories)) { dialog.close(); chooseSlot(item, change); return; }
-    if (await eat(date, slot.id, item)) dialog.close();
+    if (await eatDish(date, slot.id, item)) dialog.close();
     onSaved();
   };
   const dialog = openSheet(`מהמקרר (${slot.name})`, h('div', { class: 'stack' }, boxes.length
     ? h('ul', { class: 'rows' }, boxes.map((item) => {
       const button = h('button', { type: 'button', class: 'meal-name', onClick: () => busy(button, () => pick(item)) },
         h('span', { class: 'strong' }, item.name),
-        h('small', {}, Number.isFinite(item.calories) ? portionNumbers(item) : 'חסרות קלוריות למנה'),
-        h('small', {}, `${portionsText(item)} · ${untilText(item)}`));
+        h('small', {}, Number.isFinite(item.calories) ? portionNumbers(item) : 'הקלוריות יוערכו ברישום'),
+        h('small', {}, leftText(item)));
       return h('li', {}, button);
     }))
     : [h('p', {}, 'אין כרגע מנות מוכנות במקרר. כשאת מבשלת, רשמי ב"המטבח שלי" תחת "בישלתי" כמה מנות יצאו, והן יופיעו כאן.'),

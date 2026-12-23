@@ -1,19 +1,22 @@
-import { DAY_NAMES, SLOTS, addDays, findReplacements, isForTomorrow, isReadyFrom, isReplaced, isSkipped, planDays, shortDate, sumItems, today, weekStart, weekday } from '../calc.js';
-import { addMeal, getDay, setMeal, state } from '../data.js';
+import { DAY_NAMES, DRINK, SLOTS, addDays, dayTotals, eatenEntries, findReplacements, isForTomorrow, isReadyFrom, isSkipped, planDays, shortDate, sumItems, today, weekStart, weekday } from '../calc.js';
+import { addMeal, getDay, loadShop, setMeal, state } from '../data.js';
 import { atHome } from '../groceries.js';
 import { freshness } from '../kitchen.js';
 import { askAi } from '../ai.js';
-import { mealPicture } from '../food-pictures.js';
+import { planDay } from '../day-plan.js';
+import { boxPicture, mealPicture } from '../food-pictures.js';
 import { nutrition, recipe } from '../meal-view.js';
-import { busy, field, h, icon, iconButton, openSheet, redraw, saveFailed, screenHead, toast } from '../ui.js';
+import { busy, field, h, icon, iconButton, openLive, openSheet, redraw, row, saveFailed, screenHead, toast } from '../ui.js';
 import { foodTabs } from './food-tabs.js';
+import { openDay } from './history.js';
+import { openSuggestions } from './suggest.js';
 import { keepDraft } from '../update.js';
 
 // Meals that are cooked once for two days
 export const READY = 'כבר מוכן מאתמול';
 export const DOUBLE = 'לבשל כפול, גם למחר';
 
-let selected = null;
+let shownWeek = null;
 let filters = [];
 let filterList = null;
 // What was typed stays when the screen is drawn again
@@ -27,52 +30,98 @@ export async function cookingOn(date) {
   return { day, cooking };
 }
 
+// What is left to eat today, with food from the fridge first. Also used in "My day".
+export const isReady = (cooking) => SLOTS.map(({ id }) => id).filter((id) => cooking(id) === READY);
+export const planToday = async ({ day, cooking }) => planDay({
+  day, shop: await loadShop(), meals: state.meals, kitchen: state.profile.kitchen, history: state.history,
+  target: state.profile.calorie_target, ready: isReady(cooking),
+});
+export const optionName = (option) => (option.type === 'none' ? 'אפשר לוותר היום' : (option.item ?? option.meal ?? option).name);
+export const optionPicture = (option) => (option.type === 'none' ? null : option.item ? boxPicture(option.item) : mealPicture(optionName(option)));
+
+// A week in one screen, one short row for each day: what was really eaten on the days that passed, and the
+// menu of the days that are ahead. A tap opens the day.
 export async function renderMenu() {
   const now = today();
-  const start = weekStart(now);
-  if (!selected || selected < start || selected > addDays(start, 13)) selected = now;
+  const { start_date: planStart } = state.profile;
+  const first = weekStart(planStart && planStart < now ? planStart : now);
+  const last = addDays(weekStart(now), 7);
+  if (!shownWeek || shownWeek < first || shownWeek > last) shownWeek = weekStart(now);
   filterList ??= await fetch('data/filters.json').then((response) => response.json());
-  const screen = h('div', { class: 'screen' });
+  const screen = h('div', { class: 'screen compact' });
+  // Draws an open day again, when there is one
+  let refresh = () => {};
 
   const draw = async () => {
-    const date = selected;
-    const shownWeek = weekStart(date);
-    const dates = planDays(shownWeek, state.profile.start_date);
-    const [{ cooking }, days] = await Promise.all([cookingOn(date), Promise.all(dates.map((other) => getDay(other)))]);
-    if (date !== selected) return;
-    const pick = (next) => { selected = next; draw(); };
-    const isNext = shownWeek !== start;
-    const details = (day, meals) => h('div', { class: 'day-meals' },
-      date >= now && filterPills(draw),
-      meals.map(({ slot, meal }) => mealCard(day, slot, meal, date >= now && cooking(slot.id), date >= now, draw)));
-
+    const start = shownWeek;
+    const days = await Promise.all(planDays(start, planStart).map((date) => getDay(date)));
+    const plan = days.some(({ date }) => date === now) ? await planToday(await cookingOn(now)) : {};
+    if (start !== shownWeek) return;
+    const go = (away) => { shownWeek = addDays(start, away); draw(); };
     redraw(screen,
       screenHead('תפריט'), foodTabs('menu'),
       h('div', { class: 'week-nav' },
-        iconButton('chevron', 'השבוע', () => pick(now), { disabled: !isNext, class: 'icon-btn flip' }),
-        h('h2', {}, icon('calendar'), `${shortDate(dates[0])} עד ${shortDate(dates.at(-1))}`),
-        iconButton('chevron', 'השבוע הבא', () => pick(addDays(start, 7)), { disabled: isNext })),
-      h('div', { class: 'stack small-gap' }, days.map((day) => {
-        const meals = SLOTS.map((slot) => ({ slot, meal: day.menu[slot.id] })).filter((item) => item.meal);
-        const isOpen = day.date === date;
-        // The main meal stands for the day
-        const main = day.menu.lunch ?? meals[0]?.meal;
-        const image = main && mealPicture(main.name);
-        const name = `יום ${DAY_NAMES[weekday(day.date)]}`;
-        return h('section', { class: isOpen ? 'card day open' : 'card day' },
-          h('button', { type: 'button', class: 'day-row', 'aria-expanded': String(isOpen), 'aria-label': `${name}, ${shortDate(day.date)}`, onClick: () => pick(day.date) },
-            h('span', { class: 'grow' }, h('h3', {}, name, h('small', {}, day.date === now ? ' היום' : ` ${shortDate(day.date)}`)),
-              h('span', { class: 'day-main' }, main?.name ?? 'אין תפריט ליום הזה.'),
-              meals.length > 0 && h('small', {}, nutrition(sumItems(meals.map(({ meal }) => meal))))),
-            image && h('img', { class: 'meal-picture', src: image, alt: '' }), icon('chevron')),
-          isOpen && meals.length > 0 && details(day, meals));
-      })),
-      date >= now && homeCard(date, draw));
+        iconButton('chevron', 'השבוע הקודם', () => go(-7), { disabled: start <= first, class: 'icon-btn flip' }),
+        h('h2', {}, icon('calendar'), `${shortDate(days[0].date)} עד ${shortDate(days.at(-1).date)}`),
+        iconButton('chevron', 'השבוע הבא', () => go(7), { disabled: start >= last })),
+      h('section', { class: 'card lines day-lines' }, days.map((day) => dayRow(day, now, day.date === now ? plan : {}, () => {
+        if (day.date < now) openDay(day.date);
+        else openComing(day.date);
+      }))),
+      h('button', { type: 'button', class: 'btn second', onClick: () => openHome(draw) }, 'מה אפשר להכין ממה שיש בבית?'));
+    await refresh();
+  };
+
+  const openComing = async (date) => {
+    const load = async () => {
+      const found = await cookingOn(date);
+      return { ...found, plan: date === now ? await planToday(found) : {} };
+    };
+    let shown = await load();
+    const redrawPanel = openLive(`יום ${DAY_NAMES[weekday(date)]}, ${shortDate(date)}`, () => coming(shown, draw));
+    refresh = async () => {
+      shown = await load();
+      redrawPanel();
+    };
   };
 
   await draw();
   return screen;
 }
+
+// What counts for the picture and the name of a day: the food with the most calories first
+const mainFirst = (items) => items.filter((item) => item.calories > 0).sort((a, b) => b.calories - a.calories);
+const eatenItems = (day) => eatenEntries(day.food_log).filter((entry) => entry.slot !== DRINK.id).flatMap((entry) => entry.items);
+const isEaten = (day, slot) => day.food_log.some((entry) => entry.slot === slot && entry.source !== 'sweet');
+
+// plan: what is suggested for the rest of today
+function dayRow(day, now, plan, open) {
+  const isPast = day.date < now;
+  const eaten = mainFirst(eatenItems(day));
+  const totals = dayTotals(day.food_log);
+  const left = SLOTS.filter(({ id }) => day.menu[id] && !isEaten(day, id));
+  const planned = left.map(({ id }) => plan[id] ?? { type: 'menu', ...day.menu[id] });
+  // The main meal stands for a day that is ahead
+  const main = planned[left.findIndex(({ id }) => id === 'lunch')] ?? planned[0];
+  const isLogged = eaten.length > 0;
+  let name = main ? optionName(main) : 'אין תפריט ליום הזה';
+  let note = main && `${Math.round(sumItems(planned).calories).toLocaleString('he-IL')} קל׳ בתפריט`;
+  if (isPast || isLogged) name = isLogged ? eaten.map((item) => item.name).join(', ') : 'לא נרשם אוכל';
+  if (isPast) note = isLogged && `אכלתי ${Math.round(totals.calories).toLocaleString('he-IL')} קל׳ · ${Math.round(totals.protein)} ג׳ חלבון`;
+  else if (isLogged) note = `אכלתי ${Math.round(totals.calories).toLocaleString('he-IL')} קל׳${left.length ? ` · נשאר: ${left.map((slot) => slot.name).join(', ')}` : ''}`;
+  const image = isLogged ? mealPicture(eaten[0].name) : !isPast && main && optionPicture(main);
+  const title = `יום ${DAY_NAMES[weekday(day.date)]}`;
+  return h('button', { type: 'button', class: day.date === now ? 'day-row now' : 'day-row', 'aria-label': `${title}, ${shortDate(day.date)}. ${name}`, onClick: open },
+    h('span', { class: 'day-name' }, h('strong', {}, DAY_NAMES[weekday(day.date)]), h('small', {}, day.date === now ? 'היום' : shortDate(day.date))),
+    h('span', { class: 'grow' }, h('span', { class: 'row-name' }, name), note && h('small', {}, note)),
+    image && h('img', { src: image, alt: '' }), icon('chevron'));
+}
+
+// A day that is ahead, and what is left of today
+const coming = ({ day, cooking, plan }, draw) => [
+  h('div', {}, SLOTS.filter(({ id }) => day.menu[id] || isEaten(day, id)).map((slot) => mealCard(day, slot, plan[slot.id], cooking(slot.id), draw))),
+  h('details', {}, h('summary', { class: 'small' }, filters.length ? `מסננים להחלפה: ${filters.length}` : 'מסננים להחלפה'), filterPills(draw)),
+];
 
 const pill = (name, pressed, onClick) =>
   h('button', { type: 'button', class: 'pill', 'aria-label': name, 'aria-pressed': String(pressed), onClick }, pressed ? `✓ ${name}` : name);
@@ -83,31 +132,44 @@ function filterPills(draw) {
     filters = filters.includes(tag) ? filters.filter((item) => item !== tag) : [...filters.filter((item) => item !== opposite), tag];
     draw();
   };
-  return h('div', { class: 'stack small-gap' },
-    h('p', { class: 'small', id: 'filters-title' }, 'מה מתאים לי כשאני מחליפה ארוחה:'),
-    h('div', { class: 'pills', role: 'group', 'aria-labelledby': 'filters-title' },
-      filterList.map((filter) => pill(filter.name, filters.includes(filter.tag), () => toggle(filter)))));
+  return h('div', { class: 'pills', role: 'group', 'aria-label': 'מה מתאים לי כשאני מחליפה ארוחה' },
+    filterList.map((filter) => pill(filter.name, filters.includes(filter.tag), () => toggle(filter))));
 }
 
-function mealCard(day, slot, meal, cooking, canChange, draw) {
-  const replaced = isReplaced(day.food_log, slot.id);
-  const eaten = replaced || day.food_log.some((entry) => entry.slot === slot.id && entry.source === 'menu');
+function mealCard(day, slot, option, cooking, draw) {
+  if (isEaten(day, slot.id)) {
+    const items = eatenEntries(day.food_log).filter((entry) => entry.slot === slot.id).flatMap((entry) => entry.items);
+    const image = items.length > 0 && mealPicture(mainFirst(items)[0]?.name ?? '');
+    return row({
+      lead: image && h('img', { src: image, alt: '' }), name: `${slot.name}: ${isSkipped(day.food_log, slot.id) ? 'לא אכלתי' : items.map((item) => item.name).join(', ')}`,
+      note: items.length > 0 && nutrition(sumItems(items)),
+    }, h('span', { class: 'done small' }, '✓ נרשם'));
+  }
+  const meal = day.menu[slot.id];
+  const swap = swapButton(day.date, slot, meal, filters, draw);
+  if (option && option.type !== 'menu') {
+    const image = optionPicture(option);
+    return row({
+      lead: image && h('img', { src: image, alt: '' }), name: optionName(option),
+      note: [slot.name, option.type !== 'none' && `${option.isRough ? 'בערך ' : ''}${option.calories} קלוריות`, option.item && 'מהמקרר', `בתפריט: ${meal.name}`].filter(Boolean).join(' · '),
+    }, swap);
+  }
   const image = mealPicture(meal.name);
-  return h('article', { class: 'meal meal-row' },
-    h('button', { type: 'button', class: 'meal-name with-picture', 'aria-label': `${slot.name}: ${meal.name}. הוראות הכנה`, onClick: () => openMeal(meal.id) },
-      image && h('img', { class: 'meal-picture', src: image, alt: '' }),
-      h('span', { class: 'grow' }, h('h3', {}, slot.name), h('span', {}, meal.name), h('small', {}, nutrition(meal)), cooking && h('small', {}, h('span', { class: 'tag' }, cooking)))),
-    canChange && (eaten ? h('span', { class: 'done small' }, isSkipped(day.food_log, slot.id) ? 'לא אכלתי' : replaced ? '✓ תועד אוכל אחר' : '✓ נאכל') : swapButton(day.date, slot, meal, filters, draw)));
+  return row({
+    lead: image && h('img', { src: image, alt: '' }), name: meal.name, note: [slot.name, nutrition(meal), cooking].filter(Boolean).join(' · '),
+    label: `${slot.name}: ${meal.name}. הוראות הכנה`, onClick: () => openMeal(meal.id),
+  }, swap);
 }
 
-// Also used in "My day", without the filters, because they are not shown there
-export function swapButton(date, slot, meal, chosenFilters, draw) {
+// Also used in "My day", without the filters, because they are not shown there.
+// ideas: what openSuggestions needs, and then it is offered at the end of the list
+export function swapButton(date, slot, meal, chosenFilters, draw, ideas = null) {
   const button = h('button', { type: 'button', class: 'action', 'aria-label': `להחליף, ${slot.name}`, onClick: () => busy(button, async () => {
     try {
       const week = Array.from({ length: 7 }, (_, index) => addDays(weekStart(date), index));
       const menus = await Promise.all(week.map((other) => getDay(other)));
       const options = findReplacements(state.meals, meal, slot.id, chosenFilters, menus.map(({ menu }) => menu[slot.id]?.id));
-      if (options.length) chooseMeal(date, slot, options, draw);
+      if (options.length || ideas) chooseMeal(date, slot, options, draw, ideas);
       else toast(chosenFilters.length ? 'אין ארוחה דומה שמתאימה למסננים. אפשר לבטל מסנן ולנסות שוב.' : 'אין כרגע ארוחה אחרת עם קלוריות דומות.', true);
     } catch (error) {
       console.error(error);
@@ -117,7 +179,7 @@ export function swapButton(date, slot, meal, chosenFilters, draw) {
   return button;
 }
 
-function chooseMeal(date, slot, options, draw) {
+function chooseMeal(date, slot, options, draw, ideas) {
   const choose = async (meal) => {
     try {
       await setMeal(date, slot.id, meal);
@@ -129,11 +191,12 @@ function chooseMeal(date, slot, options, draw) {
     }
     await draw();
   };
-  const dialog = openSheet(`מה במקום? (${slot.name})`, h('ul', { class: 'rows' }, options.map((meal) => {
+  const more = ideas && h('button', { type: 'button', class: 'btn second', onClick: () => { dialog.close(); openSuggestions(ideas); } }, 'רעיונות נוספים, גם ממה שיש בבית');
+  const dialog = openSheet(`מה במקום? (${slot.name})`, h('div', { class: 'stack' }, more, h('ul', { class: 'rows' }, options.map((meal) => {
     const button = h('button', { type: 'button', class: 'meal-name', onClick: () => busy(button, () => choose(meal)) },
       h('span', { class: 'strong' }, meal.name), h('small', {}, nutrition(meal)));
     return h('li', {}, button);
-  })));
+  }))));
 }
 
 export function openMeal(id) {
@@ -143,7 +206,8 @@ export function openMeal(id) {
 
 // ---- What do I have at home ----
 
-function homeCard(date, draw) {
+function openHome(draw) {
+  const date = today();
   const input = h('textarea', { rows: '2', maxlength: '600', required: true, placeholder: 'למשל: ביצים, קישוא, אורז, טונה' });
   input.value = home.text;
   input.addEventListener('input', () => { home.text = input.value; });
@@ -168,7 +232,7 @@ function homeCard(date, draw) {
       try {
         const quick = filters.includes('מהיר') ? true : filters.includes('יש זמן לבשל') ? false : null;
         const result = await askAi('suggest_meal', { text: home.text.trim(), slot, date, quick });
-        if (button.isConnected) openSuggestion(result, date, slot, draw);
+        if (button.isConnected) openSuggestion(result, date, slot, () => { panel.close(); return draw(); });
       } catch (problem) {
         error.textContent = problem.message.replace('אפשר להזין ידנית.', 'אפשר לבחור ארוחה מהתפריט.');
         error.hidden = false;
@@ -177,9 +241,8 @@ function homeCard(date, draw) {
       }
     });
   };
-  return h('form', { class: 'card stack', onSubmit: submit },
-    h('h2', {}, 'מה יש לי בבית?'), field('המצרכים שיש לי', input),
-    inKitchen.length > 0 && h('button', { type: 'button', class: 'btn text', onClick: fill }, 'להוסיף ממה שרשום במטבח שלי'), slots, error, button);
+  const panel = openSheet('מה יש לי בבית?', h('form', { class: 'stack', onSubmit: submit }, field('המצרכים שיש לי', input),
+    inKitchen.length > 0 && h('button', { type: 'button', class: 'btn text', onClick: fill }, 'להוסיף ממה שרשום במטבח שלי'), slots, error, button));
 }
 
 function openSuggestion({ meal, note }, date, slot, draw) {
@@ -194,7 +257,7 @@ function openSuggestion({ meal, note }, date, slot, draw) {
       console.error(error);
       saveFailed('הארוחה');
     }
-  }) }, 'הוספה לתפריט');
+  }) }, 'הוספה לתפריט של היום');
   const dialog = openSheet(meal.name, h('div', { class: 'stack' },
     note && h('p', {}, note),
     recipe(meal),

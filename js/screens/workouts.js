@@ -1,8 +1,8 @@
-import { DAY_LETTERS, DAY_NAMES, activitiesOn, addDays, didSomething, planDays, plannedMinutes, shortDate, today, weekStart, weekday, walkMinutesLeft } from '../calc.js';
+import { DAY_LETTERS, DAY_NAMES, activitiesOn, addDays, didSomething, physioDates, physioDone, planDays, plannedMinutes, shortDate, today, weekStart, weekday, walkMinutesLeft, workoutDone } from '../calc.js';
 import { getDay, moveExercises, state, swapWorkouts, updateDay } from '../data.js';
-import { busy, checkbox, field, h, icon, numberInput, openSheet, readNumber, redraw, saveFailed, screenHead, sectionTitle, toast } from '../ui.js';
+import { busy, checkbox, field, h, icon, numberInput, openLive, openSheet, readNumber, redraw, row, saveFailed, screenHead, toast } from '../ui.js';
 import { exerciseInfo, exerciseRow } from './exercise.js';
-import { physioCard } from './physio.js';
+import { physioRow } from './physio.js';
 
 let selected = null;
 
@@ -10,7 +10,11 @@ export async function renderWorkouts() {
   const now = today();
   const start = weekStart(now);
   if (!selected || selected < start || selected > addDays(start, 6)) selected = now;
-  const screen = h('div', { class: 'screen' });
+  const screen = h('div', { class: 'screen compact' });
+  // Draws an open panel again, when there is one
+  let refresh = () => {};
+  let shown = null;
+  const open = (title, view) => { refresh = openLive(title, () => view(shown)); };
 
   const draw = async () => {
     const date = selected;
@@ -28,16 +32,24 @@ export async function renderWorkouts() {
         await draw();
       }
     };
+    const locked = date > now;
     const buttons = [date <= now && moveButton(day, draw), date >= now && !didSomething(day.workout) && swapButton(day, draw)].filter(Boolean);
+    const more = [
+      ...activityRows(day, change, locked),
+      physioRow(day, change, open),
+      !locked && makeupRow(day, change),
+    ].filter(Boolean);
     redraw(screen,
       screenHead('אימונים'),
       dayTiles(await Promise.all(planDays(start, state.profile.start_date).map((other) => getDay(other))), date, (next) => { selected = next; draw(); }),
-      sectionTitle('calendar', `יום ${DAY_NAMES[weekday(date)]}, ${shortDate(date)}`),
-      h('section', { class: 'card workout-card' }, workoutHead(day), h('div', { class: 'stack' }, workoutBody(day, change, date > now))),
-      activitiesCard(day, change, date > now),
-      date <= now && makeupCard(day, change),
-      buttons.length > 0 && h('div', { class: 'stack' }, buttons),
-      physioCard(day, change, draw));
+      h('div', { class: 'title-line' },
+        h('div', { class: 'grow' }, h('h2', {}, workoutName(day.workout)),
+          h('small', {}, [dayName(date), exercisesDone(day.workout), locked && 'התוכנית'].filter(Boolean).join(' · '))),
+        buttons.length > 0 && h('button', { type: 'button', class: 'action', onClick: () => openSheet('שינוי באימון', h('div', { class: 'stack', onClick: (event) => { if (event.target.closest('button')) event.currentTarget.closest('dialog').close(); } }, buttons)) }, 'שינוי')),
+      !isRest(day.workout) && h('section', { class: 'card lines' }, workoutRows(day, change, locked)),
+      more.length > 0 && h('section', { class: 'card lines' }, more));
+    shown = day;
+    refresh();
   };
 
   await draw();
@@ -45,6 +57,7 @@ export async function renderWorkouts() {
 }
 
 const isRest = ({ type }) => !type || type === 'rest';
+const workoutName = (workout) => (isRest(workout) ? 'מנוחה' : workout.title);
 const workoutIcon = (workout) => (isRest(workout) ? 'rest' : workout.type === 'strength' ? 'dumbbell' : 'walk');
 
 // The week, with what each day has
@@ -58,22 +71,24 @@ const exercisesDone = ({ exercises = [] }) => {
   return list.length ? `${list.filter((exercise) => exercise.done).length} מתוך ${list.length} תרגילים` : null;
 };
 
-// What the workout is, on the picture. more: a button under it.
-export function workoutHead({ workout }, heading = null, more = null) {
-  const amount = exercisesDone(workout) ?? (minutesOf(workout) && `${minutesOf(workout)} דקות`);
-  return h('div', { class: 'workout-view' },
-    heading && h('p', { class: 'strong' }, icon(workoutIcon(workout)), heading),
-    h('h2', {}, isRest(workout) ? 'היום מנוחה' : [workout.title, workout.extra].filter(Boolean).join(' + ')),
-    !isRest(workout) && amount && h('p', {}, icon('clock'), amount),
-    more);
+// One line in "My day" for everything of today. It opens the workouts screen.
+export function workoutLine(day) {
+  const { workout } = day;
+  const { workout_plan: plan } = state.profile;
+  const isPhysio = plan.physio && physioDates(weekStart(day.date), plan.physio, state.profile.start_date).includes(day.date);
+  const note = [
+    !isRest(workout) && (exercisesDone(workout) ?? (minutesOf(workout) && `${minutesOf(workout)} דקות`)),
+    ...activitiesOn(plan, day.date).map(({ id, name, optional }) => `${name}${day.activities[id]?.done ? ' ✓' : optional ? ' (רשות)' : ''}`),
+    isPhysio && `פיזיותרפיה${physioDone(day, plan.physio) ? ' ✓' : ''}`,
+  ].filter(Boolean).join(' · ');
+  return row({ lead: icon(workoutIcon(workout)), name: isRest(workout) ? 'היום מנוחה' : workout.title, note, href: '#workouts', label: `האימון של היום: ${workoutName(workout)}. ${note}` },
+    workoutDone(workout) ? h('span', { class: 'flower' }) : icon('chevron'));
 }
 
-// Also used in "My day". A future day can be viewed, and is filled in when it arrives.
-export function workoutBody(day, change, locked = false) {
+// A future day can be viewed, and is filled in when it arrives
+function workoutRows(day, change, locked) {
   const { workout } = day;
-  if (isRest(workout)) return [];
   return [
-    locked && h('p', { class: 'small' }, 'זו התוכנית. מה שעשית בפועל, גם יותר או פחות, רושמים כשהיום מגיע.'),
     ...workout.exercises.map((exercise) => exerciseRow(day, exercise, change, locked)),
     workout.extra && timedRow({
       name: workout.extra, minutes: Number.parseInt(workout.extra, 10) || null, done: workout.extra_done, locked,
@@ -82,7 +97,7 @@ export function workoutBody(day, change, locked = false) {
         if (minutes) next.extra = next.extra.replace(/^\d+/, String(minutes));
       }),
     }),
-    workout.walk && (locked ? plannedWalk(workout.walk) : walkForm(workout, change)),
+    workout.walk && walkRow(workout, change, locked),
     workout.yoga && timedRow({
       name: 'יוגה', note: workout.yoga.minutes ? `${workout.yoga.minutes} דקות` : null, minutes: workout.yoga.minutes ?? null, done: workout.yoga.done, locked,
       save: (minutes, done) => change(({ workout: next }) => { next.yoga = { done, minutes }; }),
@@ -90,18 +105,16 @@ export function workoutBody(day, change, locked = false) {
   ].filter(Boolean);
 }
 
-// Yoga, surfing and the like, next to the workout of the day. Also used in "My day".
-export function activitiesCard(day, change, locked = false) {
-  const list = activitiesOn(state.profile.workout_plan, day.date);
-  if (!list.length) return null;
-  return h('section', { class: 'card stack' }, h('h2', {}, 'בנוסף לאימון'), list.map(({ id, name, optional }) => {
-    const { minutes = null, done = false } = day.activities[id] ?? {};
-    return timedRow({
-      name, note: [optional && 'רשות', minutes && `${minutes} דקות`].filter(Boolean).join(' · '), minutes, done, locked,
-      save: (newMinutes, isDone) => change((next) => { next.activities[id] = { minutes: newMinutes, done: isDone }; }),
-    });
-  }));
-}
+// Yoga, surfing and the like, next to the workout of the day
+const activityRows = (day, change, locked) => activitiesOn(state.profile.workout_plan, day.date).map(({ id, name, optional }) => {
+  const { minutes = null, done = false } = day.activities[id] ?? {};
+  return timedRow({
+    name, note: [optional && 'רשות', minutes && `${minutes} דקות`].filter(Boolean).join(' · '), minutes, done, locked,
+    save: (newMinutes, isDone) => change((next) => { next.activities[id] = { minutes: newMinutes, done: isDone }; }),
+  });
+});
+
+const doneBox = (name, done, onChange, locked) => h('span', { class: 'check-area' }, checkbox(`ביצעתי: ${name}`, done, onChange, { disabled: locked }));
 
 // Something that is measured in minutes: a tap on the name changes how long it really took
 function timedRow({ name, note, minutes, done, locked, save }) {
@@ -114,65 +127,65 @@ function timedRow({ name, note, minutes, done, locked, save }) {
     };
     const dialog = openSheet(name, h('form', { class: 'stack', onSubmit: submit }, field('כמה דקות עשית', input), button));
   };
-  return h('div', { class: 'exercise' },
-    h('button', { type: 'button', class: 'meal-name', disabled: locked, 'aria-label': `${[name, note].filter(Boolean).join(', ')}. שינוי הדקות`, onClick: open },
-      h('span', { class: 'strong' }, name), note && h('small', {}, note), !locked && h('small', {}, 'לחיצה כאן לשינוי הדקות')),
-    h('span', { class: 'check-area' }, checkbox(`ביצעתי: ${name}`, done, () => save(minutes, !done), { disabled: locked })));
+  return row({ lead: icon('clock'), name, note, disabled: locked, label: `${[name, note].filter(Boolean).join(', ')}. שינוי הדקות`, onClick: open },
+    doneBox(name, done, () => save(minutes, !done), locked));
 }
 
-// A coming day shows the plan as text, because fields that cannot be changed look broken
-const plannedWalk = ({ minutes, incline }) =>
-  h('p', {}, ['מתוכנן', minutes && `${minutes} דקות`, incline && `שיפוע ${incline}`].filter(Boolean).join(' · '));
+const walkText = ({ minutes, speed, incline, calories }) =>
+  [minutes && `${minutes} דקות`, speed && `${speed} קמ"ש`, incline && `שיפוע ${incline}`, calories && `${calories} קל׳`].filter(Boolean).join(' · ');
 
-const dayName = (date) => `יום ${DAY_NAMES[weekday(date)]}, ${shortDate(date)}`;
-
-function walkForm(workout, change) {
+function walkRow(workout, change, locked) {
   const { walk } = workout;
+  const save = (values) => change((next) => { next.workout.walk = { ...next.workout.walk, ...values, planned: plannedMinutes(next.workout, state.profile.workout_plan) || null, done: true }; });
+  const toggle = () => (walk.done ? change((next) => { next.workout.walk.done = false; }) : save({}));
+  return row({ lead: icon('walk'), name: 'הליכה', note: walkText(walk), disabled: locked, label: `הליכה, ${walkText(walk)}. שינוי הפרטים`, onClick: () => openWalk(walk, save) },
+    doneBox('הליכה', walk.done, toggle, locked));
+}
+
+function openWalk(walk, save) {
   const inputs = {
     minutes: numberInput(walk.minutes, { max: '600' }),
     speed: numberInput(walk.speed, { max: '30' }),
     incline: numberInput(walk.incline, { max: '30' }),
     calories: numberInput(walk.calories, { max: '3000' }),
   };
-  const button = h('button', { type: 'submit', class: 'btn' }, walk.done ? 'עדכון ההליכה' : 'שמירת ההליכה');
-  const save = (event) => {
+  const button = h('button', { type: 'submit', class: 'btn' }, 'שמירת ההליכה');
+  const submit = (event) => {
     event.preventDefault();
     const values = Object.fromEntries(Object.entries(inputs).map(([name, input]) => [name, readNumber(input)]));
-    busy(button, async () => {
-      if (await change((next) => { next.workout.walk = { ...values, planned: plannedMinutes(next.workout, state.profile.workout_plan) || null, done: true }; })) toast('ההליכה נשמרה ✓');
-    });
+    busy(button, async () => { if (await save(values)) { dialog.close(); toast('ההליכה נשמרה ✓'); } });
   };
-  return h('form', { class: 'stack', onSubmit: save },
-    h('p', { class: 'small' }, 'כתבי מה עשית בפועל. אפשר לשנות גם אחרי השמירה.'),
+  const dialog = openSheet('מה עשית בפועל?', h('form', { class: 'stack', onSubmit: submit },
     h('div', { class: 'two' }, field('זמן (דקות)', inputs.minutes), field('מהירות (קמ"ש)', inputs.speed), field('שיפוע', inputs.incline), field('קלוריות', inputs.calories)),
-    walk.done && h('p', { class: 'done' }, '✓ ההליכה נרשמה'),
-    button,
-    walk.done && h('button', { type: 'button', class: 'btn text', onClick: () => change((next) => { next.workout.walk.done = false; }) }, 'ביטול הסימון'));
+    button));
 }
+
+const dayName = (date) => `יום ${DAY_NAMES[weekday(date)]}, ${shortDate(date)}`;
 
 // ---- Walking minutes to make up ----
 
 const minutesText = (count) => (count === 1 ? 'דקה אחת' : `${count} דקות`);
 
-// Also used in "My day". Minutes can be made up on any day, also on a day without a walk.
-export function makeupCard(day, change) {
+// Minutes can be made up on any day, also on a day without a walk
+function makeupRow(day, change) {
   const left = walkMinutesLeft(state.history, state.profile.workout_plan, today(), state.profile.start_date);
   const made = day.workout.makeup_minutes ?? null;
   if (!left && !made) return null;
-  const input = numberInput(made, { min: '0', max: '600', step: '1', inputmode: 'numeric', required: !made });
-  const button = h('button', { type: 'submit', class: 'btn' }, made ? 'עדכון' : 'רישום');
-  const save = (event) => {
-    event.preventDefault();
-    busy(button, async () => {
-      const minutes = readNumber(input);
-      if (await change((next) => { next.workout.makeup_minutes = minutes || null; })) toast('הדקות נשמרו ✓');
-    });
+  const note = left ? `נשארו ${minutesText(left)} השבוע` : 'הכול הושלם השבוע ✓';
+  const open = () => {
+    const input = numberInput(made, { min: '0', max: '600', step: '1', inputmode: 'numeric', required: !made });
+    const button = h('button', { type: 'submit', class: 'btn' }, made ? 'עדכון' : 'רישום');
+    const save = (event) => {
+      event.preventDefault();
+      busy(button, async () => {
+        const minutes = readNumber(input);
+        if (await change((next) => { next.workout.makeup_minutes = minutes || null; })) { dialog.close(); toast('הדקות נשמרו ✓'); }
+      });
+    };
+    const dialog = openSheet('השלמת הליכה', h('form', { class: 'stack', onSubmit: save }, h('p', {}, `${note}.`),
+      field('השלמתי, מעבר להליכה של היום (דקות)', input, 'אפשר גם להאריך הליכה אחרת. ביום ראשון מתחילים מחדש.'), button));
   };
-  return h('section', { class: 'card stack small-gap' },
-    h('h2', {}, 'השלמת הליכה'),
-    h('p', {}, left ? `נשארו ${minutesText(left)} להשלים השבוע.` : 'הכול הושלם השבוע ✓'),
-    h('form', { class: 'add-line', onSubmit: save }, field('השלמתי, מעבר להליכה של היום (דקות)', input), button),
-    left > 0 && h('small', {}, 'אפשר גם להאריך הליכה אחרת. ביום ראשון מתחילים מחדש.'));
+  return row({ lead: icon('walk'), name: 'השלמת הליכה', note, onClick: open }, icon('chevron'));
 }
 
 // ---- Moving what is left to the next workout day ----
@@ -224,8 +237,6 @@ function chooseExercises(left, move) {
 }
 
 // ---- Swapping two days of the same week ----
-
-const workoutName = ({ title, type }) => (!type || type === 'rest' ? 'מנוחה' : title);
 
 function swapButton(day, draw) {
   const button = h('button', { type: 'button', class: 'btn second', onClick: () => busy(button, async () => {

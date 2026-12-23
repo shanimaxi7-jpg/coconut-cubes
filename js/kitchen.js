@@ -55,13 +55,15 @@ export function moveTo(item, state, now = new Date()) {
 // ---- Ready portions: a cooked item can have { portions, made, calories, protein, recipe } ----
 
 // portions is how many are left, and made is how many there were. The numbers are for one portion.
+// A dish that was saved without a count has no portions, and it stays until it is marked as finished.
 
 export const edible = (items, now = new Date()) =>
-  shelf(items, ['cooked', 'thawed']).filter((item) => item.kind === 'cooked' && item.portions > 0 && freshness(item, now) !== 'over');
+  shelf(items, ['cooked', 'thawed']).filter((item) => item.kind === 'cooked' && item.portions !== 0 && freshness(item, now) !== 'over');
 
 export function takePortion(kitchen, id) {
   const item = kitchen.items.find((other) => other.id === id);
-  if (!item?.portions) throw new Error('No portion is left');
+  if (!item || item.portions === 0) throw new Error('No portion is left');
+  if (!item.portions) return;
   item.portions -= 1;
   if (!item.portions) kitchen.items = kitchen.items.filter((other) => other.id !== id);
 }
@@ -69,6 +71,6 @@ export function takePortion(kitchen, id) {
 // box: the item as it was when the portion was taken, because it may have left the fridge since
 export function returnPortion(kitchen, box) {
   const item = kitchen.items.find((other) => other.id === box.id);
-  if (item) item.portions = (item.portions ?? 0) + 1;
+  if (item) item.portions = item.portions ? item.portions + 1 : item.portions;
   else kitchen.items.push({ ...box, portions: 1 });
 }

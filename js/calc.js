@@ -9,9 +9,11 @@ export const SLOTS = [
 ];
 // A meal beyond the usual four. Each entry in this slot is a meal of its own, and the menu never fills it.
 export const EXTRA = { id: 'extra', name: 'ארוחה נוספת' };
+// Eaten late, also after midnight: it belongs to the day that is ending
+export const NIGHT = { id: 'night', name: 'לילה' };
 // Drinks count in the day, but a day with only drinks is not a day with logged food
 export const DRINK = { id: 'drink', name: 'שתייה' };
-export const slotName = (id) => [...SLOTS, EXTRA, DRINK].find((slot) => slot.id === id)?.name ?? '';
+export const slotName = (id) => [...SLOTS, EXTRA, NIGHT, DRINK].find((slot) => slot.id === id)?.name ?? '';
 // Body measurements in centimetres
 export const MEASURES = [
   { id: 'navel', name: 'פופיק' },
@@ -41,6 +43,17 @@ export function timeOn(date, text) {
   const offset = (time) => Date.parse(`${new Date(time).toLocaleString('sv-SE', { timeZone: 'Asia/Jerusalem' }).replace(' ', 'T')}Z`) - time;
   return new Date(typed - offset(typed - offset(typed))).toISOString();
 }
+
+// Until this hour a night meal belongs to the day before
+const NIGHT_ENDS = '05:00';
+export const isLateNight = (text) => text < NIGHT_ENDS;
+
+// The two days that a meal after midnight can belong to: the one that is ending, and the one that began.
+// date is the day of the meal, and time is when it was eaten.
+export const nightDays = (date, time) => {
+  const eatenOn = isLateNight(timeText(time)) ? today(new Date(time)) : addDays(date, 1);
+  return [addDays(eatenOn, -1), eatenOn];
+};
 
 export const byTime = (a, b) => Date.parse(a.time) - Date.parse(b.time);
 

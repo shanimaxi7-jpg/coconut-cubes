@@ -1,5 +1,6 @@
 // What to eat now: portions from the fridge and meals from what is at home, and then other ideas. No page code here.
 import { EXTRA, ONLY_BY_CHOICE, isReplaced, timeText } from './calc.js';
+import { dishNumbers, isDish } from './day-plan.js';
 import { atHome, ingredientName } from './groceries.js';
 import { edible, freshness, isFrozen } from './kitchen.js';
 
@@ -17,15 +18,15 @@ const SMALL_PART = 0.25;
 // ready: the slots with a meal that was already cooked yesterday.
 // Returns { fits, home, ideas }: what is at hand with the best first, and other meals in a new order
 // every time. When nothing fits, ideas has the lightest options.
-export function suggestNow({ day, meals, kitchen, shop, left, ready = [], now = new Date() }) {
+export function suggestNow({ day, meals, kitchen, shop, history, left, ready = [], now = new Date() }) {
   const slot = slotForTime(now);
   const types = slot === 'snack' ? ['snack', isLogged(day, 'dinner') ? 'lunch' : 'dinner'] : isLogged(day, slot) ? ['snack', slot] : [slot, 'snack'];
   const raw = kitchen.items.filter((item) => !isFrozen(item) && freshness(item, now) !== 'over');
   const soon = new Set(raw.filter((item) => freshness(item, now) === 'soon').map((item) => ingredientName(shop, item.name).name));
   const names = new Set(['מים', ...atHome(kitchen, day.date).map((row) => row.name), ...raw.map((item) => ingredientName(shop, item.name).name)]);
 
-  const boxes = edible(kitchen.items, now).filter((item) => Number.isFinite(item.calories))
-    .map((item) => ({ item, calories: item.calories, slot: freeSlot(day, slot) }));
+  const boxes = edible(kitchen.items, now).filter((item) => isDish(shop, item))
+    .map((item) => ({ item, ...dishNumbers(item, history, meals), slot: freeSlot(day, slot) })).filter(({ calories }) => calories > 0);
 
   const options = meals.filter((meal) => types.includes(meal.meal_type)).map((meal) => {
     const ingredients = meal.ingredients.map(({ item }) => ingredientName(shop, item));

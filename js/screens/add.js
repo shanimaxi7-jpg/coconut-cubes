@@ -1,23 +1,28 @@
 // The button in the middle of the bar: adds food or a drink to today, from every screen
-import { EXTRA, SLOTS, addCup, cupsOf, dayTotals, today } from '../calc.js';
-import { state, updateDay } from '../data.js';
+import { DAY_NAMES, EXTRA, NIGHT, SLOTS, addCup, addDays, cupsOf, isLateNight, timeText, today, weekday } from '../calc.js';
+import { getDay, state, updateDay } from '../data.js';
+import { nextSlot } from '../day-plan.js';
 import { drinkPicture } from '../food-pictures.js';
 import { busy, h, icon, openSheet, redraw, saveFailed, toast } from '../ui.js';
 import { openPortions } from './kitchen.js';
 import { openLog } from './log.js';
-import { READY, cookingOn } from './menu.js';
-import { openSuggestions } from './suggest.js';
 import { openSweet } from './sweet.js';
 
 export async function openAdd(onSaved) {
-  const date = today();
-  const { day, cooking } = await cookingOn(date);
-  let slot = SLOTS.find(({ id }) => !day.food_log.some((entry) => entry.slot === id)) ?? EXTRA;
+  const now = today();
+  const day = await getDay(now);
+  // After midnight a night meal belongs to the day that is ending, and this can be changed
+  const isLate = isLateNight(timeText(new Date()));
+  let slot = isLate ? NIGHT : SLOTS.find(({ id }) => id === nextSlot(day)) ?? NIGHT;
+  let date = isLate ? addDays(now, -1) : now;
 
   const slots = h('div', { class: 'pills', role: 'group', 'aria-label': 'לאיזו ארוחה' });
-  const drawSlots = () => redraw(slots, [...SLOTS, EXTRA].map((option) =>
+  const drawSlots = () => redraw(slots, [...SLOTS, NIGHT, EXTRA].map((option) =>
     h('button', { type: 'button', class: 'pill', 'aria-label': option.name, 'aria-pressed': String(option === slot), onClick: () => { slot = option; drawSlots(); } }, option.name)));
   drawSlots();
+  const days = h('div', { class: 'pills', role: 'group', 'aria-label': 'לאיזה יום לרשום' });
+  const drawDays = () => redraw(days, isLate && [addDays(now, -1), now].map((option) =>
+    h('button', { type: 'button', class: 'pill', 'aria-pressed': String(option === date), onClick: async () => { date = option; drawDays(); drawDrinks((await getDay(date)).food_log); } }, `${option === now ? 'היום' : 'אתמול'}, יום ${DAY_NAMES[weekday(option)]}`)));
 
   const go = (open) => { dialog.close(); open(); };
   const tile = (iconName, name, onClick) => h('button', { type: 'button', class: 'tile', onClick }, icon(iconName), name);
@@ -43,21 +48,16 @@ export async function openAdd(onSaved) {
     }) }, image ? h('img', { src: image, alt: '' }) : icon('glass'), drink.name, count > 0 && h('small', {}, `היום: ${count}`));
     return button;
   }));
-  drawDrinks(day.food_log);
+  drawDays();
+  drawDrinks((await getDay(date)).food_log);
 
-  const ideas = () => openSuggestions({
-    day, ready: SLOTS.map(({ id }) => id).filter((id) => cooking(id) === READY),
-    left: Math.round(state.profile.calorie_target - dayTotals(day.food_log).calories), onSaved,
-  });
   const dialog = openSheet('מה להוסיף?', h('div', { class: 'stack' },
-    h('h3', {}, 'אוכל'), slots,
-    h('div', { class: 'three' },
+    days, slots,
+    h('div', { class: 'four' },
       tile('write', 'לכתוב', () => go(() => openLog({ date, slot: slot.id, onSaved }))),
       tile('camera', 'לצלם', () => picker.click()),
-      tile('fridge', 'מהמקרר', () => go(() => openPortions(date, slot, onSaved)))),
-    picker,
-    h('div', { class: 'two' },
-      tile('bulb', 'רעיונות לארוחה', () => go(ideas)),
+      tile('fridge', 'מהמקרר', () => go(() => openPortions(date, slot, onSaved))),
       tile('sweet', 'בא לי מתוק', () => go(() => openSweet(date, onSaved)))),
+    picker,
     state.profile.drinks.length > 0 && [h('h3', {}, 'שתייה'), drinks]));
 }

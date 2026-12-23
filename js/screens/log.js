@@ -1,5 +1,5 @@
 // The panel for logging food: writing, photo, estimate card, correction and manual entry
-import { DRINK, EXTRA, SLOTS, addEntry, slotName, sumItems, timeOn, timeText } from '../calc.js';
+import { DAY_NAMES, DRINK, EXTRA, NIGHT, SLOTS, addEntry, isLateNight, nightDays, shortDate, slotName, sumItems, timeOn, timeText, weekday } from '../calc.js';
 import { photoUrl, removeFile, state, updateDay, uploadPhoto } from '../data.js';
 import { askAi, shrinkPhoto } from '../ai.js';
 import { timesMore } from '../amounts.js';
@@ -125,7 +125,7 @@ export function openLog({ date, slot, entry = null, file = null, replaces = fals
         field(slot === DRINK.id ? 'מה שתית?' : 'מה אכלת?', input, 'כדאי לכתוב גם כמויות'),
         h('button', { type: 'submit', class: 'btn' }, 'הערכת קלוריות')),
       h('button', { type: 'button', class: 'btn second', onClick: () => { draft.text = input.value.trim(); showManual(); } }, 'הזנה ידנית'),
-      slot === EXTRA.id && h('button', { type: 'button', class: 'btn second', onClick: showMeals }, 'בחירה מהארוחות שלי'));
+      [EXTRA.id, NIGHT.id].includes(slot) && h('button', { type: 'button', class: 'btn second', onClick: showMeals }, 'בחירה מהארוחות שלי'));
     input.focus();
   }
 
@@ -239,6 +239,16 @@ export function openLog({ date, slot, entry = null, file = null, replaces = fals
     const time = h('input', { type: 'time', required: true });
     time.value = shownTime;
 
+    // A night meal after midnight belongs to the day that is ending, unless it is changed here
+    const nights = nightDays(date, entry?.time ?? new Date());
+    let day = date;
+    const isNight = () => slot === NIGHT.id && isLateNight(time.value);
+    const dayChoice = h('div', {});
+    const drawDays = () => redraw(dayChoice, isNight() && h('div', { class: 'pills', role: 'group', 'aria-label': 'לאיזה יום לרשום' }, nights.map((option) =>
+      h('button', { type: 'button', class: 'pill', 'aria-pressed': String(day === option), onClick: () => { day = option; drawDays(); } }, `יום ${DAY_NAMES[weekday(option)]}, ${shortDate(option)}`))));
+    time.addEventListener('input', () => { if (!isNight()) day = date; drawDays(); });
+    drawDays();
+
     const saveButton = h('button', { type: 'submit', class: 'btn' }, 'שמירה');
     const save = (event) => {
       event.preventDefault();
@@ -249,16 +259,18 @@ export function openLog({ date, slot, entry = null, file = null, replaces = fals
         if (closed) return;
         updateTotal();
         const fields = { items: rows.map((row) => row.read()), place: draft.place, source: draft.source, estimated: draft.estimated, photo_path: draft.photoPath };
-        if (!entry || time.value !== shownTime) fields.time = timeOn(date, time.value);
+        if (!entry || time.value !== shownTime) fields.time = timeOn(isNight() ? nights[1] : date, time.value);
         try {
-          await updateDay(date, (day) => {
-            const existing = entry && day.food_log.find((item) => item.id === entry.id);
+          await updateDay(day, (next) => {
+            const existing = entry && next.food_log.find((item) => item.id === entry.id);
             if (existing) Object.assign(existing, fields);
-            else day.food_log = addEntry(day.food_log, { id: newId, slot, ...fields });
+            else next.food_log = addEntry(next.food_log, { ...(entry ?? { id: newId, slot }), ...fields });
           });
+          // It is saved on the other day first, so it is never lost
+          if (entry && day !== date) await updateDay(date, (next) => { next.food_log = next.food_log.filter((item) => item.id !== entry.id); });
           draft.saved = true;
           dialog.close();
-          toast(`נשמר ✓ ${Math.round(sumItems(fields.items).calories)} קלוריות`);
+          toast(`נשמר${day === date ? '' : ` ליום ${DAY_NAMES[weekday(day)]}`} ✓ ${Math.round(sumItems(fields.items).calories)} קלוריות`);
           onSaved();
         } catch (error) {
           console.error(error);
@@ -274,7 +286,7 @@ export function openLog({ date, slot, entry = null, file = null, replaces = fals
       draft.estimated && h('p', {}, h('span', { class: 'tag' }, 'הערכה'), ' המספרים משוערים. אפשר לתקן לפני השמירה.'),
       list,
       h('button', { type: 'button', class: 'btn text', onClick: () => addRow(emptyItem()) }, '+ עוד מאכל'),
-      total, field(slot === DRINK.id ? 'מתי שתית?' : 'מתי אכלת?', time), place,
+      total, field(slot === DRINK.id ? 'מתי שתית?' : 'מתי אכלת?', time), dayChoice, place,
       replaces && h('p', { class: 'small' }, 'הרישום יבוא במקום הארוחה שסימנת מהתפריט.'),
       h('div', { class: 'two' }, saveButton, h('button', { type: 'button', class: 'btn cancel', onClick: () => dialog.close() }, 'ביטול'))));
   }

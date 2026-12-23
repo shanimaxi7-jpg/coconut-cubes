@@ -132,6 +132,30 @@ export function openSheet(title, content, { onClose } = {}) {
   return dialog;
 }
 
+// A panel that is drawn again after every change on the screen under it. view returns its content,
+// or null when there is nothing left to show.
+export function openLive(title, view, options) {
+  const body = h('div', { class: 'stack' });
+  const dialog = openSheet(title, body, options);
+  const refresh = () => {
+    if (!dialog.isConnected) return;
+    const content = view(() => dialog.close());
+    if (content) redraw(body, ...[content].flat());
+    else dialog.close();
+  };
+  refresh();
+  return refresh;
+}
+
+// One short row: a picture or an icon, a name with a line under it, and something at the end.
+// With onClick or href the name opens more.
+export function row({ lead, name, note, label, onClick, href, disabled }, ...end) {
+  const text = [h('span', { class: 'row-name' }, name), note && h('small', {}, note)];
+  const props = { class: 'row-main', 'aria-label': label };
+  const main = href ? h('a', { ...props, href }, text) : onClick ? h('button', { ...props, type: 'button', disabled, onClick }, text) : h('div', { class: 'row-main' }, text);
+  return h('div', { class: 'row' }, lead && h('span', { class: 'row-lead' }, lead), main, ...end);
+}
+
 // Blocks a second press while the first is still saving
 export async function busy(button, action) {
   if (button.disabled) return;

@@ -1,16 +1,30 @@
 // Drinks of the day: one tap adds a cup, and its calories count like food
-import { DRINK, addCup, cupsOf, removeCup } from '../calc.js';
+import { DRINK, addCup, cupsOf, dayTotals, removeCup } from '../calc.js';
 import { saveProfile, state } from '../data.js';
 import { drinkPicture } from '../food-pictures.js';
-import { busy, field, h, numberInput, openSheet, readNumber, saveFailed, sectionTitle, toast } from '../ui.js';
+import { busy, field, h, icon, numberInput, openSheet, readNumber, row, saveFailed, toast } from '../ui.js';
 import { openLog } from './log.js';
 
 const WATER = { id: 'water', name: 'מים', calories: 0, protein: 0 };
-let isOpen = false;
 
-export function drinksCard(day, change, draw, loggedEntry) {
+// One line for "My day": what was drunk, and one tap for a cup of the first drink or of water
+export function drinksLine(day, change, onOpen) {
+  const entries = day.food_log.filter((entry) => entry.slot === DRINK.id);
+  const cups = entries.reduce((sum, entry) => sum + (entry.cups?.length ?? 1), 0);
+  const note = cups ? `${cups === 1 ? 'כוס אחת' : `${cups} כוסות`} · ${Math.round(dayTotals(entries).calories)} קל׳` : 'עוד לא נרשם';
+  const quick = [state.profile.drinks[0], WATER].filter(Boolean).map((drink) => {
+    const image = drinkPicture(drink.name);
+    const button = h('button', { type: 'button', class: 'quick-cup', 'aria-label': `להוסיף כוס, ${drink.name}`, onClick: () => busy(button, () => change((next) => { next.food_log = addCup(next.food_log, drink); })) },
+      image ? h('img', { src: image, alt: '' }) : icon('glass'), '+');
+    return button;
+  });
+  return row({ lead: icon('glass'), name: DRINK.name, note, label: `שתייה: ${note}. כל המשקאות`, onClick: onOpen }, quick);
+}
+
+// Everything about drinks, in a panel
+export function drinksPanel(day, change, draw, loggedEntry) {
   const { drinks } = state.profile;
-  const row = (drink) => {
+  const drinkRow = (drink) => {
     const count = cupsOf(day.food_log, drink.id);
     const press = (label, sign, mutate, disabled = false) => {
       const button = h('button', { type: 'button', class: 'cup-btn', 'aria-label': label, disabled, onClick: () => busy(button, () => change(mutate)) }, sign);
@@ -27,19 +41,12 @@ export function drinksCard(day, change, draw, loggedEntry) {
       h('strong', { class: 'cup-count', 'aria-label': `${count} כוסות, ${drink.name}` }, String(count)),
       press(`להוסיף כוס, ${drink.name}`, '+', (next) => { next.food_log = addCup(next.food_log, drink); }));
   };
-  // The first two drinks, water and what was drunk today are always in view
-  const isInView = (drink, index) => index < 2 || cupsOf(day.food_log, drink.id) > 0;
-  const more = drinks.filter((drink, index) => !isInView(drink, index));
-  const other = day.food_log.filter((entry) => entry.slot === DRINK.id && !entry.cups);
-  return h('section', { class: 'card', 'aria-label': 'שתייה' },
-    sectionTitle('glass', 'שתייה'),
-    drinks.filter(isInView).map(row), row(WATER),
-    other.map(loggedEntry),
-    h('details', { class: 'more-drinks', open: isOpen, onToggle: (event) => { isOpen = event.target.open; } }, h('summary', {}, 'עוד משקאות'),
-      more.map(row),
-      h('div', { class: 'swap-row' },
-        h('button', { type: 'button', class: 'btn text', onClick: () => openLog({ date: day.date, slot: DRINK.id, onSaved: draw }) }, 'לכתוב מה שתיתי'),
-        h('button', { type: 'button', class: 'btn text', onClick: () => openDrink(null, draw) }, '+ משקה קבוע'))));
+  return [
+    h('div', {}, drinks.map(drinkRow), drinkRow(WATER), day.food_log.filter((entry) => entry.slot === DRINK.id && !entry.cups).map(loggedEntry)),
+    h('div', { class: 'swap-row' },
+      h('button', { type: 'button', class: 'btn text', onClick: () => openLog({ date: day.date, slot: DRINK.id, onSaved: draw }) }, 'לכתוב מה שתיתי'),
+      h('button', { type: 'button', class: 'btn text', onClick: () => openDrink(null, draw) }, '+ משקה קבוע')),
+  ];
 }
 
 function openDrink(drink, draw) {

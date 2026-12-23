@@ -2,7 +2,7 @@
 import { today } from '../calc.js';
 import { comingMenus, loadKitchen, loadShop, state, updateKitchen } from '../data.js';
 import { byGroup, groceryBefore, groceryName, removeGrocery, restoreGrocery, setAtHome, setToBuy, shoppingList } from '../groceries.js';
-import { busy, checkbox, field, h, iconButton, redraw, saveFailed, screenHead } from '../ui.js';
+import { busy, checkbox, h, iconButton, redraw, saveFailed, screenHead } from '../ui.js';
 import { foodTabs } from './food-tabs.js';
 
 export async function renderShopping() {
@@ -34,13 +34,13 @@ export async function renderShopping() {
     if (await change((kitchen) => restoreGrocery(kitchen, before))) { last = null; draw(); }
   };
 
-  const input = h('input', { type: 'text', required: true, maxlength: '60', placeholder: 'למשל: מלח' });
+  const input = h('input', { type: 'text', required: true, maxlength: '60', 'aria-label': 'להוסיף לרשימה', placeholder: 'להוסיף לרשימה, למשל: מלח' });
   const addButton = h('button', { type: 'submit', class: 'btn' }, 'הוספה');
   const form = h('form', { class: 'add-line', onSubmit: (event) => {
     event.preventDefault();
     const name = groceryName(shop, input.value);
     if (name) busy(addButton, async () => { if (await change((kitchen) => setToBuy(kitchen, name))) input.value = ''; });
-  } }, field('להוסיף לרשימה', input), addButton);
+  } }, input, addButton);
 
   const row = (line) => {
     const text = line.text ? `${line.name}: ${line.text}` : line.name;
@@ -52,14 +52,15 @@ export async function renderShopping() {
   const draw = () => {
     const { lines, leftOut } = shoppingList(menus, state.meals, shop, state.profile.kitchen, now);
     redraw(list,
-      h('p', { class: 'small' }, 'לתפריט של שבעת הימים הקרובים, כולל היום, ומה שהוספת. ארוחה שמבשלים ליומיים נספרת לשני הימים. מוצר בלי כמות: מספיקה אריזה אחת.'),
       lines.length
-        ? byGroup(lines, shop).map((group) => h('section', { class: 'card' }, h('h3', {}, group.name), h('ul', { class: 'rows' }, group.lines.map(row))))
+        ? h('section', { class: 'card shop-groups' }, byGroup(lines, shop).map((group) => h('div', {}, h('h3', {}, group.name), h('ul', { class: 'shop-list' }, group.lines.map(row)))))
         : h('p', {}, 'אין כרגע מה לקנות.'),
-      leftOut.length > 0 && h('details', { class: 'card' }, h('summary', {}, 'לא ברשימה, כי יש בבית'), h('p', { class: 'small' }, leftOut.sort((a, b) => a.localeCompare(b, 'he')).join(', '))),
+      h('details', { class: 'card' }, h('summary', {}, 'איך הרשימה נבנית'),
+        h('p', { class: 'small' }, 'לתפריט של שבעת הימים הקרובים, כולל היום, ומה שהוספת. ארוחה שמבשלים ליומיים נספרת לשני הימים. מוצר בלי כמות: מספיקה אריזה אחת.'),
+        leftOut.length > 0 && h('p', { class: 'small' }, `לא ברשימה, כי יש בבית: ${leftOut.sort((a, b) => a.localeCompare(b, 'he')).join(', ')}`)),
       last && h('div', { class: 'undo', role: 'status' }, h('span', { class: 'grow' }, `${last.name}: עבר ל"יש לי בבית"`), h('button', { type: 'button', onClick: undo }, 'ביטול')));
   };
-  redraw(body, h('section', { class: 'card' }, form), list);
+  redraw(body, form, list);
   draw();
-  return h('div', { class: 'screen' }, screenHead('רשימת קניות'), foodTabs('shopping'), body);
+  return h('div', { class: 'screen compact' }, screenHead('רשימת קניות'), foodTabs('shopping'), body);
 }
