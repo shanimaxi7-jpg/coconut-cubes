@@ -3,8 +3,8 @@ import { groceryPicture } from '../food-pictures.js';
 import { h, icon } from '../ui.js';
 
 const PLACES = [
-  { name: 'מקרר ומקפיא', image: 'images/kitchen/fridge.webp', size: [680, 1270] },
-  { name: 'ארון', image: 'images/kitchen/cupboard.webp', size: [752, 1259] },
+  { name: 'מקרר ומקפיא', image: 'images/kitchen/fridge.webp', size: [900, 1350] },
+  { name: 'ארון', image: 'images/kitchen/cupboard.webp', size: [900, 1350] },
 ];
 
 // From the top shelf to the bottom one, with the topics of the shopping list that stand on each

@@ -32,7 +32,7 @@ export async function renderKitchen() {
       const names = await shoppingNames();
       const shown = names.slice(0, 4);
       redraw(note,
-        h('span', { class: 'grow' }, h('span', { class: 'h3' }, `רשימת קניות${names.length > 1 ? `, ${names.length} דברים` : names.length ? ', דבר אחד' : ''}`),
+        h('span', { class: 'grow' }, h('span', { class: 'note-title' }, `רשימת קניות${names.length > 1 ? `, ${names.length} דברים` : names.length ? ', דבר אחד' : ''}`),
           h('span', { class: 'note-items' }, h('span', {}, shown.join(', ') || 'אין כרגע מה לקנות'), names.length > shown.length && h('span', {}, `ועוד ${names.length - shown.length}`))),
         icon('cart'));
     } catch (error) {
@@ -103,9 +103,9 @@ const portionNumbers = (item) => `למנה: ${nutrition({ calories: item.calorie
 // Short enough for a shelf. The whole text is read aloud, and is shown when the box is opened.
 function shortUntil(item, now = new Date()) {
   const until = goodUntil(item);
-  if (freshness(item, now) === 'over') return 'עבר הזמן';
+  if (freshness(item, now) === 'over') return 'עבר';
   const day = isoDay(until);
-  if (isFrozen(item)) return `עד ${shortDate(day)}.${String(until.getFullYear()).slice(2)}`;
+  if (isFrozen(item)) return `עד ${until.getMonth() + 1}/${String(until.getFullYear()).slice(2)}`;
   return `עד ${day === isoDay(now) ? clock(until) : dayText(until, now).split(', ').at(-1)}`;
 }
 
