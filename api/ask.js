@@ -188,13 +188,13 @@ async function readDay(profile, token) {
     chat: saved?.chat ?? [],
     activities: saved?.activities ?? {},
     menu: Object.keys(saved?.menu ?? {}).length ? saved.menu : menuForDate(profile.menu_plan, meals, now),
-    workout: saved?.workout?.type ? saved.workout : workoutForDate(profile.workout_plan, [], now),
+    workout: saved?.workout?.type ? saved.workout : workoutForDate(profile.workout_plan, now),
   };
   const tomorrow = rows.find((row) => row.date > now)?.workout;
   return {
     profile, day, meals, now,
     history: rows.filter((row) => row.date <= now),
-    tomorrowWorkout: tomorrow?.type ? tomorrow : workoutForDate(profile.workout_plan, [], addDays(now, 1)),
+    tomorrowWorkout: tomorrow?.type ? tomorrow : workoutForDate(profile.workout_plan, addDays(now, 1)),
   };
 }
 

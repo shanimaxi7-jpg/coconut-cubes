@@ -120,7 +120,7 @@ function emptyDay(date) {
     date,
     menu: menuForDate(state.profile.menu_plan, state.meals, date),
     food_log: [],
-    workout: workoutForDate(state.profile.workout_plan, state.history, date) ?? {},
+    workout: workoutForDate(state.profile.workout_plan, date) ?? {},
     weight: null,
     measurements: {},
     physio: {},

@@ -5,7 +5,7 @@ import { askAi, shrinkPhoto } from '../ai.js';
 import { nutrition, recipe } from '../meal-view.js';
 import { MAX_SECONDS, canRecord, startRecording } from '../voice.js';
 import { busy, h, icon, iconButton, saveFailed, screenHead, toast } from '../ui.js';
-import { exerciseNumbers } from './workouts.js';
+import { exerciseNumbers } from './exercise.js';
 
 const slotName = (id) => SLOTS.find((slot) => slot.id === id).name;
 const dayTitle = (date) => (date === today() ? 'היום' : `יום ${DAY_NAMES[weekday(date)]}, ${shortDate(date)}`);

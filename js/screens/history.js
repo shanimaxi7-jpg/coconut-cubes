@@ -3,7 +3,7 @@ import { DAY_NAMES, DRINK, EXTRA, MEASURES, SLOTS, byTime, dayTotals, didSomethi
 import { getDay, photoUrl, state } from '../data.js';
 import { nutrition } from '../meal-view.js';
 import { h, icon, openSheet, redraw } from '../ui.js';
-import { exerciseNumbers } from './workouts.js';
+import { exerciseNumbers } from './exercise.js';
 
 const PAGE = 7;
 

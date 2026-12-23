@@ -281,8 +281,20 @@ summary { min-height: 28px; cursor: pointer; font-size: 17px; font-weight: 600; 
 .undo button { min-height: 44px; padding: 0 8px; border: 0; background: none; font-weight: 700; text-decoration: underline; }
 
 /* ---- Workouts and progress ---- */
+.with-more { flex-wrap: wrap; }
+.more { flex-basis: 100%; color: var(--soft); }
+.feelings { display: grid; gap: 5px; }
+.four { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 7px; }
+.four .pill { padding: 6px 2px; }
+.weight-tag { justify-self: start; margin-top: 3px; padding: 3px 11px; border-radius: 14px; font-size: 15px; font-weight: 700; }
+.coach { display: grid; gap: 3px; padding: 12px 14px; border-radius: 18px; background: var(--mint); color: #0A4B4D; }
+.coach strong { display: flex; align-items: center; gap: 8px; font-size: 18px; }
+.stepper { display: flex; align-items: center; gap: 7px; }
+.stepper input:not([type="checkbox"]) { min-width: 0; padding-inline: 4px; font-size: 20px; font-weight: 700; text-align: center; appearance: textfield; }
+.stepper input::-webkit-inner-spin-button { appearance: none; }
+@media (max-width: 370px) { .two:has(.stepper) { grid-template-columns: minmax(0, 1fr); } }
 .exercise-image { width: 92px; height: 92px; object-fit: contain; border-radius: 18px; background: #FDF4E9; flex: none; }
-.exercise-picture { display: block; width: 100%; max-width: 320px; height: auto; aspect-ratio: 1; margin: 0 auto; border-radius: 22px; background: #FDF4E9; }
+.exercise-picture { display: block; width: 100%; max-width: 176px; height: auto; aspect-ratio: 1; margin: 0 auto; border-radius: 22px; background: #FDF4E9; }
 @media (max-width: 350px) { .exercise-image { width: 76px; height: 76px; } }
 .stat { display: grid; justify-items: center; gap: 2px; padding: 12px; }
 .stat .small, .goal .small { display: flex; align-items: center; gap: 6px; color: var(--soft); }

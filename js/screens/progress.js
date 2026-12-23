@@ -4,8 +4,9 @@ import { busy, field, h, icon, iconButton, numberInput, readNumber, redraw, save
 import { chart } from '../chart.js';
 import { historyCard } from './history.js';
 import { measurementsCard } from './measurements.js';
+import { strengthCards } from './strength.js';
 
-const PARTS = [{ id: 'weight', name: 'משקל' }, { id: 'measures', name: 'היקפים' }, { id: 'week', name: 'השבוע' }, { id: 'days', name: 'ימים' }];
+const PARTS = [{ id: 'weight', name: 'משקל' }, { id: 'measures', name: 'היקפים' }, { id: 'strength', name: 'כוח' }, { id: 'week', name: 'השבוע' }, { id: 'days', name: 'ימים' }];
 let part = 'weight';
 
 export async function renderProgress() {
@@ -70,6 +71,7 @@ export async function renderProgress() {
         trophy(profile),
       ],
       measures: () => [measurementsCard(draw)],
+      strength: () => strengthCards(draw),
       week: () => [summary(summaryStart, (start) => { summaryStart = start; draw(); })],
       days: () => [historyCard()],
     };

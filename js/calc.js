@@ -1,4 +1,5 @@
 // All calculations. Nothing here touches the page or the network.
+import { plannedTarget } from './coach.js';
 
 export const SLOTS = [
   { id: 'breakfast', name: 'בוקר' },
@@ -259,16 +260,6 @@ export function sweetFromBank(meals, caloriesLeft) {
 
 // ---- Workouts ----
 
-// history: rows of { date, workout }, newest first
-export function lastPerformance(history, exerciseId, beforeDate) {
-  for (const row of history) {
-    if (row.date >= beforeDate) continue;
-    const found = row.workout?.exercises?.find((exercise) => exercise.exercise_id === exerciseId && exercise.done);
-    if (found) return found;
-  }
-  return null;
-}
-
 // The strength workouts take turns over the strength days, and the turn continues from week to week.
 // rotation: { start: a Sunday, workouts: [{ title, exercises }] }
 function strengthTurn({ days, rotation }, date) {
@@ -279,8 +270,8 @@ function strengthTurn({ days, rotation }, date) {
   return rotation.workouts[((turn % count) + count) % count];
 }
 
-// A new workout starts from the numbers of the last time
-export function workoutForDate(workoutPlan, history, date) {
+// The weight stays empty until it is done: until then the coach suggests one (js/coach.js)
+export function workoutForDate(workoutPlan, date) {
   const day = workoutPlan.days?.[weekday(date)];
   if (!day) return null;
   const plan = day.type === 'strength' && workoutPlan.rotation ? { ...day, ...strengthTurn(workoutPlan, date) } : day;
@@ -290,12 +281,12 @@ export function workoutForDate(workoutPlan, history, date) {
     extra: plan.extra ?? null,
     extra_done: false,
     exercises: (plan.exercises ?? []).map((exercise) => {
-      const last = lastPerformance(history, exercise.exercise_id, date);
+      const target = plannedTarget(workoutPlan, exercise);
       return {
         exercise_id: exercise.exercise_id,
-        sets: last?.sets ?? exercise.sets,
-        reps: last?.reps ?? exercise.reps,
-        weight: last?.weight ?? null,
+        ...target,
+        target,
+        weight: null,
         done: false,
         moved_from: null,
         ...(exercise.optional && { optional: true }),
@@ -313,7 +304,7 @@ export function walkMinutesLeft(history, workoutPlan, now, planStart = null) {
   let left = 0;
   for (const date of planDays(weekStart(now), planStart).filter((day) => day <= now)) {
     const saved = history.find((row) => row.date === date)?.workout;
-    const workout = saved?.type ? saved : workoutForDate(workoutPlan, history, date);
+    const workout = saved?.type ? saved : workoutForDate(workoutPlan, date);
     const walk = workout?.walk;
     left -= workout?.makeup_minutes ?? 0;
     if (walk?.done) left += plannedMinutes(workout, workoutPlan) - (walk.minutes ?? 0);

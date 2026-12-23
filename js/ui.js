@@ -88,9 +88,10 @@ export function redraw(screen, ...content) {
 }
 
 let fieldId = 0;
-export function field(label, input, note) {
+// input: the field itself, when it is inside another element
+export function field(label, content, note, input = content) {
   input.id ||= `field-${fieldId += 1}`;
-  return h('div', { class: 'field' }, h('label', { for: input.id }, label), input, note && h('small', {}, note));
+  return h('div', { class: 'field' }, h('label', { for: input.id }, label), content, note && h('small', {}, note));
 }
 
 export const numberInput = (value, props = {}) =>

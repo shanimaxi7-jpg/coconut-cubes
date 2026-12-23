@@ -1,6 +1,7 @@
-import { DAY_LETTERS, DAY_NAMES, activitiesOn, addDays, didSomething, lastPerformance, planDays, plannedMinutes, shortDate, today, weekStart, weekday, walkMinutesLeft } from '../calc.js';
+import { DAY_LETTERS, DAY_NAMES, activitiesOn, addDays, didSomething, planDays, plannedMinutes, shortDate, today, weekStart, weekday, walkMinutesLeft } from '../calc.js';
 import { getDay, moveExercises, state, swapWorkouts, updateDay } from '../data.js';
 import { busy, checkbox, field, h, icon, numberInput, openSheet, readNumber, redraw, saveFailed, screenHead, sectionTitle, toast } from '../ui.js';
+import { exerciseInfo, exerciseRow } from './exercise.js';
 import { physioCard } from './physio.js';
 
 let selected = null;
@@ -73,7 +74,7 @@ export function workoutBody(day, change, locked = false) {
   if (isRest(workout)) return [];
   return [
     locked && h('p', { class: 'small' }, 'זו התוכנית. מה שעשית בפועל, גם יותר או פחות, רושמים כשהיום מגיע.'),
-    ...workout.exercises.map((exercise, index) => exerciseRow(day, exercise, index, change, locked)),
+    ...workout.exercises.map((exercise) => exerciseRow(day, exercise, change, locked)),
     workout.extra && timedRow({
       name: workout.extra, minutes: Number.parseInt(workout.extra, 10) || null, done: workout.extra_done, locked,
       save: (minutes, done) => change(({ workout: next }) => {
@@ -123,54 +124,7 @@ function timedRow({ name, note, minutes, done, locked, save }) {
 const plannedWalk = ({ minutes, incline }) =>
   h('p', {}, ['מתוכנן', minutes && `${minutes} דקות`, incline && `שיפוע ${incline}`].filter(Boolean).join(' · '));
 
-// An exercise that was added in the chat is not in the file, so it carries its own name
-const exerciseInfo = (exercise) => state.exercises[exercise.exercise_id] ?? { name: exercise.name };
-
-export const exerciseNumbers = ({ sets, reps, weight }) => [`${sets} סטים × ${reps} חזרות`, weight !== null && `${weight} ק"ג`].filter(Boolean).join(' · ');
-
 const dayName = (date) => `יום ${DAY_NAMES[weekday(date)]}, ${shortDate(date)}`;
-
-function exerciseRow(day, exercise, index, change, locked) {
-  const info = exerciseInfo(exercise);
-  if (exercise.moved_to) {
-    return h('div', { class: 'exercise' }, h('p', { class: 'meal-name' }, h('span', { class: 'strong' }, info.name), h('small', {}, `הועבר ל${dayName(exercise.moved_to)}`)));
-  }
-  const numbers = exerciseNumbers(exercise);
-  const last = lastPerformance(state.history, exercise.exercise_id, day.date);
-  return h('div', { class: 'exercise' },
-    info.image && h('img', { class: 'exercise-image', src: info.image, alt: '', loading: 'lazy' }),
-    h('button', {
-      type: 'button', class: 'meal-name', disabled: locked && !info.image, 'aria-label': `${info.name}, ${numbers}. ${locked ? 'תמונה' : 'תמונה ועריכה'}`,
-      onClick: () => (locked ? openSheet(info.name, exercisePicture(info)) : openExercise(exercise, index, info, change)),
-    },
-      h('span', { class: 'strong' }, info.name), h('small', {}, numbers),
-      exercise.note && h('small', {}, exercise.note),
-      last && h('small', {}, `פעם קודמת: ${last.reps} חזרות${last.weight !== null ? ` עם ${last.weight} ק"ג` : ''}`),
-      exercise.moved_from && h('small', {}, `הועבר מ${dayName(exercise.moved_from)}`)),
-    h('span', { class: 'check-area' }, checkbox(`ביצעתי: ${info.name}`, exercise.done, () => change((next) => { next.workout.exercises[index].done = !exercise.done; }), { disabled: locked })));
-}
-
-const exercisePicture = ({ image, alt }) => h('div', { class: 'stack' },
-  h('img', { class: 'exercise-picture', src: image, alt: '', width: 512, height: 512 }), h('p', {}, `${alt}.`));
-
-function openExercise(exercise, index, info, change) {
-  const sets = numberInput(exercise.sets, { min: '1', max: '20', step: '1', required: true, inputmode: 'numeric' });
-  const reps = numberInput(exercise.reps, { min: '1', max: '200', step: '1', required: true, inputmode: 'numeric' });
-  const weight = numberInput(exercise.weight, { max: '500' });
-  const button = h('button', { type: 'submit', class: 'btn' }, 'שמירה וסימון וי');
-  const save = (event) => {
-    event.preventDefault();
-    busy(button, async () => {
-      const values = { sets: readNumber(sets), reps: readNumber(reps), weight: readNumber(weight), done: true };
-      if (await change((next) => { Object.assign(next.workout.exercises[index], values); })) dialog.close();
-    });
-  };
-  const dialog = openSheet(info.name, h('form', { class: 'stack', onSubmit: save },
-    info.image && exercisePicture(info),
-    h('div', { class: 'three' }, field('סטים', sets), field('חזרות', reps), field('משקל (ק"ג)', weight)),
-    info.bodyweight && h('small', {}, 'בתרגיל בלי משקל אפשר להשאיר את המשקל ריק.'),
-    button));
-}
 
 function walkForm(workout, change) {
   const { walk } = workout;
