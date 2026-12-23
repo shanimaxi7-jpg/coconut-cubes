@@ -3,6 +3,8 @@ import { currentWeight, getDay, removeFile, state, updateDay, updateKitchen } fr
 import { checkbox, field, h, icon, iconButton, openSheet, progressBar, redraw, saveFailed } from '../ui.js';
 import { returnPortion, urgentItems } from '../kitchen.js';
 import { openPortions, untilText } from './kitchen.js';
+import { drinksCard } from './drinks.js';
+import { finishCard } from './finish.js';
 import { openLog } from './log.js';
 import { DOUBLE, READY, openMeal, swapButton } from './menu.js';
 import { openSuggestions } from './suggest.js';
@@ -28,10 +30,12 @@ export async function renderToday() {
       h('button', { type: 'button', class: 'btn', onClick: suggest }, icon('menu'), 'מה כדאי לאכול עכשיו?'),
       eatFirst(),
       h('section', { class: 'stack small-gap', 'aria-label': 'ארוחות היום' }, SLOTS.map((slot) => mealCard(day, slot, cooking(slot.id), change, draw)), extraMeals(day, change, draw)),
+      drinksCard(day, change, draw, (entry) => loggedEntry(day, entry, change, draw)),
       h('section', { class: 'card stack' }, workoutBody(day, change)),
       makeupCard(day, change),
       h('button', { type: 'button', class: 'btn sweet', onClick: () => openSweet(date, draw) }, icon('sweet'), 'בא לי מתוק'),
-      h('a', { class: 'card row-link', href: '#kitchen' }, icon('fridge'), h('h2', { class: 'h3' }, 'המטבח שלי'), icon('chevron')));
+      h('a', { class: 'card row-link', href: '#kitchen' }, icon('fridge'), h('h2', { class: 'h3' }, 'המטבח שלי'), icon('chevron')),
+      finishCard(day, draw));
   };
 
   // Every change is saved first and then drawn, so the screen always shows what is saved

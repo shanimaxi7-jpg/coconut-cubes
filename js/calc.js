@@ -8,7 +8,9 @@ export const SLOTS = [
 ];
 // A meal beyond the usual four. Each entry in this slot is a meal of its own, and the menu never fills it.
 export const EXTRA = { id: 'extra', name: 'ארוחה נוספת' };
-export const slotName = (id) => [...SLOTS, EXTRA].find((slot) => slot.id === id)?.name ?? '';
+// Drinks count in the day, but a day with only drinks is not a day with logged food
+export const DRINK = { id: 'drink', name: 'שתייה' };
+export const slotName = (id) => [...SLOTS, EXTRA, DRINK].find((slot) => slot.id === id)?.name ?? '';
 // Body measurements in centimetres
 export const MEASURES = [
   { id: 'navel', name: 'פופיק' },
@@ -68,6 +70,34 @@ export function addEntry(foodLog, entry) {
   const free_meal = foodLog.some((item) => item.slot === entry.slot && item.free_meal);
   const kept = entry.source === 'sweet' ? foodLog : foodLog.filter((item) => item.slot !== entry.slot || item.source !== 'skipped');
   return eatenEntries([...kept, { ...entry, free_meal }]);
+}
+
+// Food that counts was logged
+export const hasFood = (foodLog) => foodLog.some((entry) => !entry.free_meal && entry.items.length > 0 && entry.slot !== DRINK.id);
+
+// ---- Cups: one entry for each drink, with the numbers of every cup ----
+
+const cupEntry = (foodLog, drinkId) => foodLog.find((entry) => entry.cups && entry.drink === drinkId);
+export const cupsOf = (foodLog, drinkId) => cupEntry(foodLog, drinkId)?.cups.length ?? 0;
+
+const withCups = (entry, cups) => ({
+  ...entry, cups,
+  items: [{ name: entry.items[0].name, amount: cups.length === 1 ? 'כוס אחת' : `${cups.length} כוסות`, ...sumItems(cups) }],
+});
+
+export function addCup(foodLog, { id, name, calories, protein }) {
+  const cup = { calories, protein };
+  const entry = cupEntry(foodLog, id);
+  const time = new Date().toISOString();
+  if (entry) return foodLog.map((other) => (other === entry ? { ...withCups(entry, [...entry.cups, cup]), time } : other));
+  return [...foodLog, withCups({ id: crypto.randomUUID(), slot: DRINK.id, drink: id, source: 'drink', place: 'home', estimated: true, free_meal: false, photo_path: null, time, items: [{ name }] }, [cup])];
+}
+
+export function removeCup(foodLog, drinkId) {
+  const entry = cupEntry(foodLog, drinkId);
+  if (!entry) return foodLog;
+  if (entry.cups.length === 1) return foodLog.filter((other) => other !== entry);
+  return foodLog.map((other) => (other === entry ? withCups(entry, entry.cups.slice(0, -1)) : other));
 }
 
 // The free meal is kept in the log and is not counted
@@ -316,6 +346,25 @@ export function workoutDone(workout) {
   return workout.type === 'strength' ? exercises.length > 0 : Boolean(workout.walk?.done || workout.yoga?.done);
 }
 
+// ---- How a day ended ----
+
+// Close to the target counts, and so far below it does not: eating too little is not a success
+const BELOW = 100;
+const ABOVE = 50;
+
+export function dayResult({ food_log: foodLog, workout }, target) {
+  const calories = Math.round(dayTotals(foodLog).calories);
+  const difference = calories - target;
+  // The free meal is not counted, so a day with one is naturally lower
+  const isFree = foodLog.some((entry) => entry.free_meal);
+  let food = 'met';
+  if (!hasFood(foodLog)) food = 'empty';
+  else if (difference > ABOVE) food = 'over';
+  else if (difference < -BELOW && !isFree) food = 'under';
+  const trained = !workout?.type || workout.type === 'rest' || workoutDone(workout);
+  return { calories, difference, food, workout: trained, success: food === 'met' && trained };
+}
+
 // ---- Weekly summary, Sunday to Saturday ----
 
 // rows: { date, weight, workout, food_log }, newest first. Today is left out of the average until it ends.
@@ -324,7 +373,7 @@ export function weekSummary(rows, start, now, workoutPlan, planStart = null) {
   const end = addDays(start, 6);
   const week = rows.filter((row) => row.date >= start && row.date <= end);
   const inPlan = week.filter((row) => !planStart || row.date >= planStart);
-  const logged = inPlan.filter((row) => row.date < now && row.food_log.some((entry) => !entry.free_meal && entry.items.length));
+  const logged = inPlan.filter((row) => row.date < now && hasFood(row.food_log));
   const total = logged.reduce((sum, row) => sum + dayTotals(row.food_log).calories, 0);
   const weighed = week.filter((row) => row.weight !== null);
   const before = rows.find((row) => row.date < start && row.weight !== null) ?? (weighed.length > 1 ? weighed.at(-1) : null);

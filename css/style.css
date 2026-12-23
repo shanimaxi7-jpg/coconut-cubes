@@ -217,3 +217,11 @@ a.btn { display: block; text-align: center; }
 .food-box.soon::before { background: #E0A93A; }
 .food-box.over { border-color: var(--red); background: #FBE1DD; }
 .food-box.over::before { background: var(--red); }
+
+/* ---- Drinks, end of the day ---- */
+.cup-btn { width: 44px; height: 44px; border: 1px solid var(--line); border-radius: 50%; background: var(--mint); color: var(--brown); font-size: 22px; line-height: 1; }
+.cup-btn:disabled { opacity: .45; }
+.cup-count { min-width: 28px; text-align: center; }
+.more-drinks { border-top: 1px solid var(--line); padding: 8px 4px; }
+.confetti { position: fixed; inset: 0; z-index: 50; overflow: hidden; pointer-events: none; }
+.confetti span { position: absolute; top: 0; width: 9px; height: 14px; border-radius: 2px; }

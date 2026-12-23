@@ -6,6 +6,7 @@ import { h, icon } from './ui.js';
 import { startUpdates } from './update.js';
 import { renderLogin, renderFirstWeight } from './screens/login.js';
 import { renderToday } from './screens/today.js';
+import { celebrateYesterday } from './screens/finish.js';
 import { renderMenu } from './screens/menu.js';
 import { renderWorkouts } from './screens/workouts.js';
 import { renderProgress } from './screens/progress.js';
@@ -61,6 +62,7 @@ async function showScreen({ moveFocus = false } = {}) {
     if (mine !== turn) return;
     shownDate = today();
     show(content);
+    celebrateYesterday().catch(console.error);
     if (moveFocus) { if (screen !== CHAT) scrollTo(0, 0); root.focus({ preventScroll: true }); }
   } catch (error) {
     console.error(error);
