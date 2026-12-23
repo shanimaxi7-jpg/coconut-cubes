@@ -138,10 +138,10 @@ function exerciseRow(day, exercise, index, change, locked) {
   const numbers = exerciseNumbers(exercise);
   const last = lastPerformance(state.history, exercise.exercise_id, day.date);
   return h('div', { class: 'exercise' },
-    info.images && h('img', { class: 'exercise-image', src: info.images.at(-1), alt: '', loading: 'lazy' }),
+    info.image && h('img', { class: 'exercise-image', src: info.image, alt: '', loading: 'lazy' }),
     h('button', {
-      type: 'button', class: 'meal-name', disabled: locked && !info.images, 'aria-label': `${info.name}, ${numbers}. ${locked ? 'תמונה' : 'תמונה ועריכה'}`,
-      onClick: () => (locked ? openSheet(info.name, exercisePictures(info)) : openExercise(exercise, index, info, change)),
+      type: 'button', class: 'meal-name', disabled: locked && !info.image, 'aria-label': `${info.name}, ${numbers}. ${locked ? 'תמונה' : 'תמונה ועריכה'}`,
+      onClick: () => (locked ? openSheet(info.name, exercisePicture(info)) : openExercise(exercise, index, info, change)),
     },
       h('span', { class: 'strong' }, info.name), h('small', {}, numbers),
       exercise.note && h('small', {}, exercise.note),
@@ -150,15 +150,8 @@ function exerciseRow(day, exercise, index, change, locked) {
     h('span', { class: 'check-area' }, checkbox(`ביצעתי: ${info.name}`, exercise.done, () => change((next) => { next.workout.exercises[index].done = !exercise.done; }), { disabled: locked })));
 }
 
-// How the exercise looks at its start and at its end. The licence of the drawings asks for the credit.
-function exercisePictures({ images, alt }) {
-  const link = (href, text) => h('a', { href, target: '_blank', rel: 'noopener' }, text);
-  return h('div', { class: 'stack' },
-    h('div', { class: images.length > 1 ? 'two' : '' }, images.map((src, index) => h('figure', { class: 'exercise-picture' },
-      h('img', { src, alt: index ? '' : alt, width: 512, height: 512 }), images.length > 1 && h('figcaption', {}, index ? 'סיום' : 'התחלה')))),
-    h('p', {}, `${alt}.`),
-    h('small', {}, 'איורים: ', link('https://github.com/everkinetic/data', 'Everkinetic'), ' ו-', link('https://github.com/bryllim/workout-guide', 'Workout Guide'), ', בשינוי צבע, ברישיון ', link('https://creativecommons.org/licenses/by-sa/4.0/deed.he', 'CC BY-SA 4.0')));
-}
+const exercisePicture = ({ image, alt }) => h('div', { class: 'stack' },
+  h('img', { class: 'exercise-picture', src: image, alt: '', width: 512, height: 512 }), h('p', {}, `${alt}.`));
 
 function openExercise(exercise, index, info, change) {
   const sets = numberInput(exercise.sets, { min: '1', max: '20', step: '1', required: true, inputmode: 'numeric' });
@@ -173,7 +166,7 @@ function openExercise(exercise, index, info, change) {
     });
   };
   const dialog = openSheet(info.name, h('form', { class: 'stack', onSubmit: save },
-    info.images && exercisePictures(info),
+    info.image && exercisePicture(info),
     h('div', { class: 'three' }, field('סטים', sets), field('חזרות', reps), field('משקל (ק"ג)', weight)),
     info.bodyweight && h('small', {}, 'בתרגיל בלי משקל אפשר להשאיר את המשקל ריק.'),
     button));

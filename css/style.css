@@ -281,9 +281,9 @@ summary { min-height: 28px; cursor: pointer; font-size: 17px; font-weight: 600; 
 .undo button { min-height: 44px; padding: 0 8px; border: 0; background: none; font-weight: 700; text-decoration: underline; }
 
 /* ---- Workouts and progress ---- */
-.exercise-image { width: 64px; height: 64px; object-fit: contain; border-radius: 16px; flex: none; }
-.exercise-picture { margin: 0; text-align: center; }
-.exercise-picture img { display: block; width: 100%; max-width: 240px; height: auto; margin: 0 auto; }
+.exercise-image { width: 92px; height: 92px; object-fit: contain; border-radius: 18px; background: #FDF4E9; flex: none; }
+.exercise-picture { display: block; width: 100%; max-width: 320px; height: auto; aspect-ratio: 1; margin: 0 auto; border-radius: 22px; background: #FDF4E9; }
+@media (max-width: 350px) { .exercise-image { width: 76px; height: 76px; } }
 .stat { display: grid; justify-items: center; gap: 2px; padding: 12px; }
 .stat .small, .goal .small { display: flex; align-items: center; gap: 6px; color: var(--soft); }
 .stat .icon { width: 20px; height: 20px; color: var(--teal); }
