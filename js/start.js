@@ -19,5 +19,6 @@ try {
   await import('./app.js');
 } catch (error) {
   console.error(error);
+  document.getElementById('splash').remove();
   document.getElementById('screen').textContent = 'האפליקציה לא נטענה. בדקי את החיבור לאינטרנט ופתחי אותה שוב.';
 }

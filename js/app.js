@@ -3,6 +3,7 @@ import { supabase } from './supabase.js';
 import { ensureWeeks, forget, loadAll, state } from './data.js';
 import { today } from './calc.js';
 import { h, icon } from './ui.js';
+import { endSplash } from './splash.js';
 import { startUpdates } from './update.js';
 import { renderLogin, renderFirstWeight } from './screens/login.js';
 import { renderToday } from './screens/today.js';
@@ -36,6 +37,7 @@ let turn = 0;
 
 function show(content) {
   root.replaceChildren(...[content].flat());
+  endSplash();
 }
 
 function showNav(activeId) {
