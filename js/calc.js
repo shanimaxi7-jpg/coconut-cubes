@@ -129,6 +129,9 @@ function tryWeek(meals, targets, previousWeek) {
   });
 }
 
+// Dairy is offered only when a meal is replaced. It never enters a weekly menu by itself.
+const ONLY_BY_CHOICE = 'חלבי';
+
 // Two weeks are always ready. The previous week stays only for comparison.
 export function planWeeks(menuPlan, meals, targets, date) {
   const current = weekStart(date);
@@ -136,7 +139,7 @@ export function planWeeks(menuPlan, meals, targets, date) {
   for (const start of [addDays(current, -7), current, addDays(current, 7)]) {
     if (menuPlan[start]) plan[start] = menuPlan[start];
     else if (start >= current) {
-      const week = buildWeek(meals, targets, plan[addDays(start, -7)]);
+      const week = buildWeek(meals.filter((meal) => !meal.tags.includes(ONLY_BY_CHOICE)), targets, plan[addDays(start, -7)]);
       if (week) plan[start] = week;
     }
   }
@@ -161,18 +164,17 @@ const SIMILAR_CALORIES = 50;
 
 export const matchesFilters = (meal, filters) => filters.every((filter) => meal.tags.includes(filter));
 
-// Another meal of the same type, up to 50 calories apart. Meals that are not in the week come first.
-export function findReplacement(meals, current, slot, filters, weekIds) {
-  const options = meals.filter((meal) => meal.meal_type === slot && meal.id !== current.id
-    && Math.abs(meal.calories - current.calories) <= SIMILAR_CALORIES && matchesFilters(meal, filters));
-  const fresh = options.filter((meal) => !weekIds.includes(meal.id));
-  const list = fresh.length ? fresh : options;
-  return list[Math.floor(Math.random() * list.length)] ?? null;
+// Other meals of the same type, up to 50 calories apart. Meals that are not in the week come first.
+export function findReplacements(meals, current, slot, filters, weekIds) {
+  const inWeek = (meal) => Number(weekIds.includes(meal.id));
+  return meals.filter((meal) => meal.meal_type === slot && meal.id !== current.id
+    && Math.abs(meal.calories - current.calories) <= SIMILAR_CALORIES && matchesFilters(meal, filters))
+    .sort((a, b) => inWeek(a) - inWeek(b) || a.name.localeCompare(b.name, 'he'));
 }
 
 // Something sweet from the meal bank: one that fits, or the lightest one when none does
 export function sweetFromBank(meals, caloriesLeft) {
-  const sweets = meals.filter((meal) => meal.meal_type === 'snack' && meal.tags.includes('מתוק')).sort((a, b) => a.calories - b.calories);
+  const sweets = meals.filter((meal) => meal.meal_type === 'snack' && meal.tags.includes('מתוק') && !meal.tags.includes(ONLY_BY_CHOICE)).sort((a, b) => a.calories - b.calories);
   const fitting = sweets.filter((meal) => meal.calories <= caloriesLeft);
   return fitting[Math.floor(Math.random() * fitting.length)] ?? sweets[0] ?? null;
 }

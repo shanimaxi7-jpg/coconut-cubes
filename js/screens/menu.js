@@ -1,4 +1,4 @@
-import { DAY_LETTERS, DAY_NAMES, SLOTS, addDays, findReplacement, isReplaced, planDays, shortDate, sumItems, today, weekStart, weekday } from '../calc.js';
+import { DAY_LETTERS, DAY_NAMES, SLOTS, addDays, findReplacements, isReplaced, planDays, shortDate, sumItems, today, weekStart, weekday } from '../calc.js';
 import { addMeal, getDay, setMeal, state } from '../data.js';
 import { askAi } from '../ai.js';
 import { nutrition, recipe } from '../meal-view.js';
@@ -74,25 +74,38 @@ function mealCard(day, slot, meal, canChange, draw) {
 
 // Also used in "My day", without the filters, because they are not shown there
 export function swapButton(date, slot, meal, chosenFilters, draw) {
-  const replace = async () => {
+  const button = h('button', { type: 'button', class: 'swap', 'aria-label': `החליפי, ${slot.name}`, onClick: () => busy(button, async () => {
     try {
       const week = Array.from({ length: 7 }, (_, index) => addDays(weekStart(date), index));
       const menus = await Promise.all(week.map((other) => getDay(other)));
-      const next = findReplacement(state.meals, meal, slot.id, chosenFilters, menus.map(({ menu }) => menu[slot.id]?.id));
-      if (!next) {
-        toast(chosenFilters.length ? 'אין ארוחה דומה שמתאימה למסננים. אפשר לבטל מסנן ולנסות שוב.' : 'אין כרגע ארוחה אחרת עם קלוריות דומות.', true);
-        return;
-      }
-      await setMeal(date, slot.id, next);
-      toast(`הוחלף ל${next.name}`);
+      const options = findReplacements(state.meals, meal, slot.id, chosenFilters, menus.map(({ menu }) => menu[slot.id]?.id));
+      if (options.length) chooseMeal(date, slot, options, draw);
+      else toast(chosenFilters.length ? 'אין ארוחה דומה שמתאימה למסננים. אפשר לבטל מסנן ולנסות שוב.' : 'אין כרגע ארוחה אחרת עם קלוריות דומות.', true);
+    } catch (error) {
+      console.error(error);
+      toast('לא הצלחתי לטעון את הארוחות. בדקי את החיבור לאינטרנט ונסי שוב.', true);
+    }
+  }) }, icon('swap'), 'החליפי');
+  return button;
+}
+
+function chooseMeal(date, slot, options, draw) {
+  const choose = async (meal) => {
+    try {
+      await setMeal(date, slot.id, meal);
+      dialog.close();
+      toast(`הוחלף ל${meal.name}`);
     } catch (error) {
       console.error(error);
       saveFailed();
     }
     await draw();
   };
-  const button = h('button', { type: 'button', class: 'swap', 'aria-label': `החליפי, ${slot.name}`, onClick: () => busy(button, replace) }, icon('swap'), 'החליפי');
-  return button;
+  const dialog = openSheet(`מה במקום? (${slot.name})`, h('ul', { class: 'rows' }, options.map((meal) => {
+    const button = h('button', { type: 'button', class: 'meal-name', onClick: () => busy(button, () => choose(meal)) },
+      h('span', { class: 'strong' }, meal.name), h('small', {}, nutrition(meal)));
+    return h('li', {}, button);
+  })));
 }
 
 export function openMeal(id) {
