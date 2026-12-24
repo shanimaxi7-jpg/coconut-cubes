@@ -153,7 +153,10 @@ export function row({ lead, name, note, label, onClick, href, disabled }, ...end
   const text = [h('span', { class: 'row-name' }, name), note && h('small', {}, note)];
   const props = { class: 'row-main', 'aria-label': label };
   const main = href ? h('a', { ...props, href }, text) : onClick ? h('button', { ...props, type: 'button', disabled, onClick }, text) : h('div', { class: 'row-main' }, text);
-  return h('div', { class: 'row' }, lead && h('span', { class: 'row-lead' }, lead), main, ...end);
+  // The picture, a tag and the arrow open it too. Only what has its own action does not.
+  const openToo = (event) => { if (!event.target.closest('a, button, input, label, .check-area')) main.click(); };
+  const opens = Boolean(href || onClick) && !disabled;
+  return h('div', { class: opens ? 'row opens' : 'row', onClick: opens && openToo }, lead && h('span', { class: 'row-lead' }, lead), main, ...end);
 }
 
 // Blocks a second press while the first is still saving

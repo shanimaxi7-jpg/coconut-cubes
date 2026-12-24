@@ -135,6 +135,7 @@ input::placeholder, textarea::placeholder { color: #6B726F; opacity: 1; }
 /* ---- Short rows, on every screen ---- */
 .lines { padding-block: 1px; }
 .row { display: flex; align-items: center; gap: 9px; min-height: 44px; }
+.row.opens { cursor: pointer; }
 .lines > * + .row, .lines > * + .day-row { border-top: 1px solid var(--line); }
 .row-lead { display: grid; place-items: center; flex: none; width: 44px; height: 42px; color: var(--teal); }
 .row-lead img { width: 44px; height: 42px; object-fit: contain; border-radius: 10px; }
