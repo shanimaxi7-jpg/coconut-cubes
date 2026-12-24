@@ -9,7 +9,7 @@ const resultOf = (day) => dayResult(day, state.profile.calorie_target, state.pro
 const celebrate = (date) => updateDay(date, (day) => { day.celebrated_at ??= new Date().toISOString(); });
 
 // On a rest day there is no workout to mention
-const praise = (day, when) => `כל הכבוד! ${when} עמדת ביעד הקלורי${day.workout?.type && day.workout.type !== 'rest' ? ' ובאימון' : ''}.`;
+const praise = (day, when) => `כל הכבוד! ${when} עמדת ביעד הקלורי${day.workout?.type && day.workout.type !== 'rest' && !day.workout.skipped ? ' ובאימון' : ''}.`;
 
 function resultText({ calories, difference, food, missing }) {
   const number = calories.toLocaleString('he-IL');

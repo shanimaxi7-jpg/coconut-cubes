@@ -1,6 +1,6 @@
 // One exercise of the strength workout: its picture, the weight, and what the coach suggests
 import { DAY_NAMES, shortDate, weekday } from '../calc.js';
-import { FEELINGS, performances, plannedTarget, stepOf, suggest } from '../coach.js';
+import { FEELINGS, performances, plannedTarget, startOf, stepOf, suggest } from '../coach.js';
 import { saveProfile, state } from '../data.js';
 import { busy, checkbox, field, h, icon, numberInput, openSheet, readNumber, row, saveFailed, toast } from '../ui.js';
 
@@ -19,7 +19,7 @@ export function adviceFor(exercise, beforeDate) {
   const info = exerciseInfo(exercise);
   const target = beforeDate === null ? plannedTarget(plan, exercise) : exercise.target ?? plannedTarget(plan, exercise);
   const done = performances(state.history, id, beforeDate);
-  return { info, target, last: done[0] ?? null, advice: suggest(done, target, { step: stepOf(plan, info, id), bodyweight: info.bodyweight }) };
+  return { info, target, last: done[0] ?? null, advice: suggest(done, target, { step: stepOf(plan, info, id), bodyweight: info.bodyweight, start: startOf(plan, id) }) };
 }
 
 // What to do now. A weight that was already chosen for this day, for example in the chat, comes first.
@@ -140,7 +140,7 @@ function settings(id, { step, sets, reps }, onSaved) {
     const { workout_plan: plan } = state.profile;
     const values = Object.fromEntries(Object.entries(inputs).map(([name, input]) => [name, readNumber(input)]));
     try {
-      await saveProfile({ workout_plan: { ...plan, coach: { ...plan.coach, [id]: values } } });
+      await saveProfile({ workout_plan: { ...plan, coach: { ...plan.coach, [id]: { ...plan.coach?.[id], ...values } } } });
       onSaved();
       toast('ההגדרות נשמרו ✓');
     } catch (error) {

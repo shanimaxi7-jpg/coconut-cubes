@@ -1,4 +1,5 @@
 {
+  "dumbbell-squat": {"name": "סקוואט עם משקולת", "image": "images/exercises/dumbbell-squat.webp", "alt": "רגליים רחבות, משקולת אחת בשתי הידיים בין הרגליים, הגב ישר ויורדים נמוך", "step": 1},
   "goblet-squat": {"name": "סקוואט גביע", "step": 2.5},
   "chest-press": {"name": "לחיצת חזה", "image": "images/exercises/chest-press.webp", "alt": "שכיבה על ספסל, והמשקולות נדחפות למעלה", "step": 1, "per_hand": true},
   "row": {"name": "חתירה", "image": "images/exercises/row.webp", "alt": "ישיבה מול הכבל, והידית נמשכת אל הבטן", "step": 2.5},

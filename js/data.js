@@ -4,7 +4,7 @@ import { DAYS } from './groceries.js';
 import { isOldKitchen, stockAt, upgradeKitchen } from './stock.js';
 import { returnPortion, takePortion } from './kitchen.js';
 import { hold } from './update.js';
-import { SLOTS, addDays, addEntry, goalReachedOn, isCookedAlready, isReplaced, menuForDate, planWeeks, today, weekStart, weekday, workoutForDate } from './calc.js';
+import { SLOTS, addDays, addEntry, didSomething, goalReachedOn, isCookedAlready, isReplaced, menuForDate, planWeeks, today, weekStart, weekday, workoutForDate, workoutOfPlan } from './calc.js';
 
 export const state = { userId: null, profile: null, meals: [], history: [], exercises: {}, loaded: false };
 
@@ -256,8 +256,8 @@ async function nextWorkoutDate(date) {
   let next = addDays(date, 1);
   if (next < today()) next = today();
   for (let count = 0; count < 8; count += 1, next = addDays(next, 1)) {
-    const { type } = (await getDay(next)).workout;
-    if (type && type !== 'rest') return next;
+    const { type, skipped } = (await getDay(next)).workout;
+    if (type && type !== 'rest' && !skipped) return next;
   }
   throw new Error('No workout day in the coming week');
 }
@@ -292,6 +292,27 @@ export async function moveExercises(date, ids) {
   return target;
 }
 
+// Changes the exercises of one workout of the plan. Coming days that were already saved with it change too.
+export async function changePlannedExercises(title, date, mutate) {
+  const plan = structuredClone(state.profile.workout_plan);
+  const planned = plan.rotation.workouts.find((workout) => workout.title === title);
+  mutate(planned.exercises);
+  await saveProfile({ workout_plan: plan });
+  days.clear();
+  const last = addDays(today(), 13);
+  for (let next = today(); next <= last; next = addDays(next, 1)) {
+    if (next === date) continue;
+    const day = await getDay(next);
+    if (!day.updated_at || day.workout.title !== title || didSomething(day.workout)) continue;
+    await updateDay(next, ({ workout }) => {
+      const before = workout.exercises;
+      const list = planned.exercises.map((exercise) => before.find((item) => item.exercise_id === exercise.exercise_id) ?? workoutOfPlan(plan, { exercises: [exercise] }).exercises[0]);
+      // What was moved here from another day stays
+      workout.exercises = [...list, ...before.filter((item) => item.moved_from && !list.includes(item))];
+    });
+  }
+}
+
 // change: a workout that was approved in the chat. Exercises that were already done stay ticked.
 export function setWorkout(date, change) {
   return updateDay(date, (day) => {
@@ -309,6 +330,7 @@ export function setWorkout(date, change) {
       walk: change.type === 'walk' ? { planned: change.minutes, minutes: change.minutes, speed: null, incline: change.incline, calories: null, done: false } : null,
       yoga: change.type === 'yoga' ? { done: false } : null,
       ...(before.makeup_minutes && { makeup_minutes: before.makeup_minutes }),
+      ...(before.others && { others: before.others }),
     };
   });
 }

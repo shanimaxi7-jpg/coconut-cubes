@@ -1,5 +1,5 @@
 // All calculations. Nothing here touches the page or the network.
-import { plannedTarget } from './coach.js';
+import { targetOf } from './coach.js';
 
 export const SLOTS = [
   { id: 'breakfast', name: 'בוקר' },
@@ -287,14 +287,17 @@ function strengthTurn({ days, rotation }, date) {
 export function workoutForDate(workoutPlan, date) {
   const day = workoutPlan.days?.[weekday(date)];
   if (!day) return null;
-  const plan = day.type === 'strength' && workoutPlan.rotation ? { ...day, ...strengthTurn(workoutPlan, date) } : day;
+  return workoutOfPlan(workoutPlan, day.type === 'strength' && workoutPlan.rotation ? { ...day, ...strengthTurn(workoutPlan, date) } : day);
+}
+
+export function workoutOfPlan(workoutPlan, plan) {
   return {
     type: plan.type,
     title: plan.title,
     extra: plan.extra ?? null,
     extra_done: false,
     exercises: (plan.exercises ?? []).map((exercise) => {
-      const target = plannedTarget(workoutPlan, exercise);
+      const target = targetOf(workoutPlan, exercise);
       return {
         exercise_id: exercise.exercise_id,
         ...target,
@@ -302,6 +305,7 @@ export function workoutForDate(workoutPlan, date) {
         weight: null,
         done: false,
         moved_from: null,
+        ...(exercise.name && { name: exercise.name }),
         ...(exercise.optional && { optional: true }),
         ...(exercise.note && { note: exercise.note }),
       };
@@ -319,12 +323,18 @@ export function walkMinutesLeft(history, workoutPlan, now, planStart = null) {
     const saved = history.find((row) => row.date === date)?.workout;
     const workout = saved?.type ? saved : workoutForDate(workoutPlan, date);
     const walk = workout?.walk;
-    left -= workout?.makeup_minutes ?? 0;
+    left -= (workout?.makeup_minutes ?? 0) + otherWalking(workout);
+    // A day of not feeling well is not made up
+    if (workout?.skipped) continue;
     if (walk?.done) left += plannedMinutes(workout, workoutPlan) - (walk.minutes ?? 0);
     else if (walk && date < now && !workout.yoga?.done) left += plannedMinutes(workout, workoutPlan);
   }
   return Math.max(0, Math.round(left));
 }
+
+// A walk that was added on a day is walking too, unless it came instead of the planned one
+const otherWalking = (workout) => (workout?.replaced?.walk ? 0 : (workout?.others ?? [])
+  .filter(({ name, done }) => done && /^(הליכה|הליכון)/.test(name)).reduce((sum, { minutes }) => sum + (minutes ?? 0), 0));
 
 // Walks from before "planned" was kept: until a walk is saved its minutes are the plan, and after that
 // the plan is found by the title of the workout
@@ -346,14 +356,16 @@ export const weekPhysio = (rows, start, physio) =>
   rows.filter((row) => row.date >= start && row.date <= addDays(start, 6) && physioDone(row, physio)).length;
 
 // Anything that was already done on a day, also only part of it
-export const didSomething = (workout) => Boolean(workout?.exercises?.some((exercise) => exercise.done) || workout?.walk?.done || workout?.yoga?.done || workout?.extra_done || workout?.makeup_minutes);
+export const didSomething = (workout) => Boolean(workout?.exercises?.some((exercise) => exercise.done) || workout?.walk?.done || workout?.yoga?.done || workout?.extra_done || workout?.makeup_minutes || workout?.others?.some((other) => other.done));
 
 // Optional exercises, and exercises that were moved to another day, do not count
 export function workoutDone(workout) {
-  if (!workout?.type) return false;
+  if (!workout?.type || workout.skipped) return false;
+  const others = workout.others ?? [];
   const exercises = (workout.exercises ?? []).filter((exercise) => !exercise.moved_to && !exercise.optional);
-  if (!exercises.every((exercise) => exercise.done)) return false;
-  return workout.type === 'strength' ? exercises.length > 0 : Boolean(workout.walk?.done || workout.yoga?.done);
+  if (![...exercises, ...others].every((item) => item.done)) return false;
+  if (['strength', 'other'].includes(workout.type)) return exercises.length + others.length > 0;
+  return Boolean(workout.walk?.done || workout.yoga?.done);
 }
 
 // ---- Activities next to the workout, such as yoga: day.activities is { id: { minutes, done } } ----
@@ -380,7 +392,7 @@ export function dayResult({ date, food_log: foodLog, workout, activities }, targ
   else if (difference > ABOVE) food = 'over';
   else if (difference < -BELOW && !isFree) food = 'under';
   const missing = activitiesOn(workoutPlan, date).filter(({ id, optional }) => !optional && !activities?.[id]?.done).map(({ name }) => name);
-  if (workout?.type && workout.type !== 'rest' && !workoutDone(workout)) missing.unshift('האימון');
+  if (workout?.type && workout.type !== 'rest' && !workout.skipped && !workoutDone(workout)) missing.unshift('האימון');
   return { calories, difference, food, missing, success: food === 'met' && !missing.length };
 }
 
@@ -398,7 +410,7 @@ export function weekSummary(rows, start, now, workoutPlan, planStart = null) {
   const before = rows.find((row) => row.date < start && row.weight !== null) ?? (weighed.length > 1 ? weighed.at(-1) : null);
   return {
     workouts: inPlan.filter((row) => workoutDone(row.workout)).length,
-    plannedWorkouts: planDays(start, planStart).filter((date) => (workoutPlan.days?.[weekday(date)]?.type ?? 'rest') !== 'rest').length,
+    plannedWorkouts: planDays(start, planStart).filter((date) => (workoutPlan.days?.[weekday(date)]?.type ?? 'rest') !== 'rest' && !week.some((row) => row.date === date && row.workout?.skipped)).length,
     loggedDays: logged.length,
     averageCalories: logged.length ? Math.round(total / logged.length) : null,
     weighed: weighed.length > 0,

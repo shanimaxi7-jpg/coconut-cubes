@@ -9,7 +9,7 @@ const PAGE = 7;
 
 const hasMeasurements = (row) => Object.keys(row.measurements ?? {}).length > 0;
 const physioCount = (row) => Object.values(row.physio ?? {}).filter((exercise) => exercise.done).length;
-const hasContent = (row) => row.food_log.length > 0 || row.weight !== null || hasMeasurements(row) || didSomething(row.workout) || physioCount(row) > 0 || activityLines(row).length > 0;
+const hasContent = (row) => row.food_log.length > 0 || row.weight !== null || hasMeasurements(row) || didSomething(row.workout) || row.workout?.skipped || physioCount(row) > 0 || activityLines(row).length > 0;
 const activityLines = ({ activities }) => (state.profile.workout_plan.activities ?? []).filter(({ id }) => activities?.[id]?.done)
   .map(({ id, name }) => [name, activities[id].minutes && `${activities[id].minutes} דקות`].filter(Boolean).join(' · '));
 const physioText = (row) => (physioDone(row, state.profile.workout_plan.physio) ? 'פיזיותרפיה ✓' : 'פיזיותרפיה חלקית');
@@ -24,7 +24,7 @@ export function historyCard() {
     rows.length
       ? h('ul', { class: 'rows' }, rows.slice(0, shown).map((row) => {
         const { calories } = dayTotals(row.food_log);
-        const text = [row.food_log.length > 0 && `${Math.round(calories).toLocaleString('he-IL')} קלוריות`, workoutDone(row.workout) ? 'אימון ✓' : didSomething(row.workout) && 'אימון חלקי', ...activityLines(row), physioCount(row) > 0 && physioText(row), row.weight !== null && `${row.weight} ק"ג`, hasMeasurements(row) && 'היקפים'].filter(Boolean).join(' · ');
+        const text = [row.food_log.length > 0 && `${Math.round(calories).toLocaleString('he-IL')} קלוריות`, row.workout?.skipped ? 'לא הרגשתי טוב' : workoutDone(row.workout) ? 'אימון ✓' : didSomething(row.workout) && 'אימון חלקי', ...activityLines(row), physioCount(row) > 0 && physioText(row), row.weight !== null && `${row.weight} ק"ג`, hasMeasurements(row) && 'היקפים'].filter(Boolean).join(' · ');
         return h('li', {}, h('button', { type: 'button', class: 'meal-name', 'aria-label': `${dayTitle(row.date)}. ${text}`, onClick: () => openDay(row.date) },
           h('span', { class: 'strong' }, dayTitle(row.date)), h('small', {}, text)), icon('chevron'));
       }))
@@ -84,8 +84,10 @@ function workout({ workout: done }) {
     done.extra_done && done.extra,
     walk?.done && ['הליכה', walk.minutes && `${walk.minutes} דקות`, walk.speed && `${walk.speed} קמ"ש`, walk.incline && `שיפוע ${walk.incline}`, walk.calories && `${walk.calories} קלוריות`].filter(Boolean).join(' · '),
     done.yoga?.done && ['יוגה', done.yoga.minutes && `${done.yoga.minutes} דקות`].filter(Boolean).join(' · '),
+    ...(done.others ?? []).filter((other) => other.done).map(({ name, minutes }) => [name, minutes && `${minutes} דקות`].filter(Boolean).join(' · ')),
     done.makeup_minutes && `השלמת הליכה · ${done.makeup_minutes} דקות`,
   ].filter(Boolean);
   return h('section', {}, h('h3', {}, done.title),
-    lines.length ? h('ul', { class: 'list' }, lines.map((line) => h('li', {}, `✓ ${line}`))) : h('p', {}, 'לא סומן אימון.'));
+    lines.length ? h('ul', { class: 'list' }, lines.map((line) => h('li', {}, `✓ ${line}`))) : !done.skipped && h('p', {}, 'לא סומן אימון.'),
+    done.skipped && h('p', {}, 'לא הרגשתי טוב.'));
 }

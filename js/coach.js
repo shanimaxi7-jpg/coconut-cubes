@@ -12,9 +12,17 @@ export function plannedTarget(workoutPlan, exercise) {
   const id = exercise.exercise_id;
   const plans = [...(workoutPlan.rotation?.workouts ?? []), ...Object.values(workoutPlan.days ?? {})];
   const planned = plans.flatMap((plan) => plan.exercises ?? []).find((item) => item.exercise_id === id) ?? exercise;
-  const { sets = planned.sets, reps = planned.reps } = workoutPlan.coach?.[id] ?? {};
+  return targetOf(workoutPlan, planned);
+}
+
+// The same exercise can have fewer sets in another workout
+export function targetOf(workoutPlan, planned) {
+  const { sets = planned.sets, reps = planned.reps } = workoutPlan.coach?.[planned.exercise_id] ?? {};
   return { sets, reps };
 }
+
+// The weight that was used before it was logged here
+export const startOf = (workoutPlan, id) => workoutPlan.coach?.[id]?.start ?? null;
 
 // history: rows of { date, workout }, newest first. Gives the same order.
 export const performances = (history, id, beforeDate = null) => history
@@ -25,11 +33,12 @@ const round = (number) => Math.round(number * 100) / 100;
 const kilos = (weight) => `${weight} ק"ג`;
 
 // Gives { weight, reps, move: up | stay | down | first, reason }. weight is null when it is not known yet.
-export function suggest(done, target, { step = STEP, bodyweight = false } = {}) {
+export function suggest(done, target, { step = STEP, bodyweight = false, start = null } = {}) {
   // Exercises without a weight go up in repetitions
   const byReps = bodyweight && !(done[0]?.weight > 0);
   const list = byReps ? done : done.filter(({ weight }) => weight !== null && weight !== undefined);
   const [last, before] = list;
+  if (!last && start) return { weight: start, reps: target.reps, move: 'first', reason: 'זה המשקל שלך עכשיו. אפשר לשנות.' };
   if (!last) {
     return {
       weight: null, reps: target.reps, move: 'first',
