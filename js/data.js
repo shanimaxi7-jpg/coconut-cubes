@@ -90,6 +90,16 @@ async function saveKitchen(change) {
   throw new Error('conflict');
 }
 
+// ---- Receipts: what was bought and what it cost, newest first ----
+
+const newestFirst = (receipts) => receipts.sort((a, b) => (b.bought_on ?? b.added_at).localeCompare(a.bought_on ?? a.added_at));
+
+export const loadReceipts = async () => newestFirst(check(await supabase.from('receipts').select('id, bought_on, store, total, items, added_at').limit(1000)));
+
+// The same id twice is the same receipt, so trying again after a lost connection does not save it twice
+export const saveReceipt = async (receipt) => check(await hold(supabase.from('receipts').upsert(receipt)));
+export const deleteReceipt = async (id) => check(await hold(supabase.from('receipts').delete().eq('id', id)));
+
 // ---- Eating a ready portion from the fridge ----
 
 // The portion is taken first, so the last one cannot be eaten twice from two devices

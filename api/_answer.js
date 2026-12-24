@@ -1,5 +1,8 @@
 // Checks every answer of the model. Nothing is used before its structure is checked.
+import { readFileSync } from 'node:fs';
 import { SLOTS, addDays, sumItems } from '../js/calc.js';
+
+const PRODUCT_NAMES = new Set(JSON.parse(readFileSync(new URL('../data/shopping.json', import.meta.url), 'utf8')).products.map(({ name }) => name));
 
 const SLOT_IDS = SLOTS.map((slot) => slot.id);
 const UNITS = ['גרם', 'מ"ל', 'יחידה', 'כף', 'כפית', 'פרוסה'];
@@ -81,6 +84,23 @@ export function readSuggestion(result) {
 export function readSweet(result) {
   const item = readFood(result);
   return { estimated: true, item, dairy: hasDairy(`${item.name} ${item.amount}`) };
+}
+
+// Groceries or a receipt. A line that cannot be read is left out, because the rest is still useful.
+export function readPurchase(result, now) {
+  const positive = (value, max) => (Number.isFinite(value) && value > 0 && value <= max ? value : null);
+  const items = array(result.items ?? [], 0, 100, 'purchase items').filter((item) => typeof item?.name === 'string' && item.name.trim()).map((item) => ({
+    name: item.name.trim().slice(0, 60),
+    product: PRODUCT_NAMES.has(item.product) ? item.product : null,
+    count: positive(item.count, 200), grams: positive(item.grams, 50000), paid: positive(item.paid, 5000),
+    food: item.is_food !== false,
+    instead_of: typeof item.instead_of === 'string' ? item.instead_of.trim().slice(0, 60) : '',
+  }));
+  const isDate = /^\d{4}-\d\d-\d\d$/.test(result.date ?? '') && result.date <= now && result.date > addDays(now, -400);
+  return {
+    items, date: isDate ? result.date : null, total: positive(result.total, 20000),
+    store: typeof result.store === 'string' && result.store.trim() ? result.store.trim().slice(0, 60) : null,
+  };
 }
 
 export const readTranscript = (result) => ({ text: typeof result.text === 'string' ? result.text.trim().slice(0, 600) : '' });

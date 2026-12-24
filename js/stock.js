@@ -209,7 +209,7 @@ const without = (rows, name) => rows.filter((row) => row.name !== name);
 
 // left: how much there was before the purchase
 export function putAtHome(kitchen, name, grams, from, left = 0, since = new Date().toISOString()) {
-  kitchen.home = [...without(kitchen.home, name), { name, grams: grams === null || left === null ? null : Math.round(grams + left), since, from }];
+  kitchen.home = [...without(kitchen.home, name), { name, grams: grams === null || left === null ? null : Math.round(grams + left), since, from, ...(from === 'list' && grams !== null && { bought: Math.round(grams) }) }];
   kitchen.to_buy = kitchen.to_buy.filter((other) => other !== name);
   buyAgain(kitchen, name);
 }

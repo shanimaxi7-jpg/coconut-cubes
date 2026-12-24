@@ -2,7 +2,7 @@
 // It returns estimates and suggestions as JSON. Saving happens in the browser, after approval.
 import { readFileSync } from 'node:fs';
 import { addDays, today, menuForDate, workoutForDate } from '../js/calc.js';
-import { hasDairy, readChat, readEstimate, readSuggestion, readSweet, readTranscript } from './_answer.js';
+import { hasDairy, readChat, readEstimate, readPurchase, readSuggestion, readSweet, readTranscript } from './_answer.js';
 import { caloriesForMeal, caloriesLeft, describeDay, describeExercises, describeRules } from './_context.js';
 import { CALORIES_RETRY, DAIRY_RETRY, FINAL_ANSWER_RULE, PROMPTS, SCHEMAS } from './_prompt.js';
 
@@ -12,13 +12,17 @@ const SUPABASE_KEY = 'sb_publishable_tBzzuOf0NTILpjjMRwPqaw_UJ-fCgLh';
 // Prices in dollars per million tokens. The photo model has its price from 1.1.2027.
 const LITE = { id: 'gemini-3.5-flash-lite', input: 0.3, output: 2.5 };
 const PHOTO = { id: 'gemini-3.8-flash', input: 1.5, output: 7.5 };
-const ACTIONS = { estimate_text: LITE, estimate_photo: PHOTO, suggest_meal: LITE, sweet: LITE, chat: LITE, transcribe: LITE };
+const ACTIONS = { estimate_text: LITE, estimate_photo: PHOTO, suggest_meal: LITE, sweet: LITE, chat: LITE, transcribe: LITE, read_purchase: PHOTO };
+// A long receipt has many lines
+const LONG = { read_purchase: { tokens: 12000, seconds: 65 } };
+const MAX_PHOTOS = 4;
 // Above the real rate, so that VAT and changes in the rate stay inside the budget
 const ILS_PER_USD = 4;
 // Room for one more call, so the cap is not passed
 const CALL_RESERVE_ILS = 0.1;
 
 const MAX_TEXT = 600;
+const MAX_LIST = 2500;
 const MAX_ANSWER = 300;
 const MAX_FILE_BYTES = 5 * 1024 * 1024;
 const CHAT_MESSAGES = 10;
@@ -69,6 +73,7 @@ async function answer(req) {
 
   switch (input.action) {
     case 'transcribe': return readTranscript(await model('תמלל/י את ההקלטה.', await readFile(input.filePath, token)));
+    case 'read_purchase': return readPurchase(await model(input.text ? `רשימת הקניות שלה: ${input.text}` : 'קרא/י את הקנייה.', await Promise.all(input.filePath.map((path) => readFile(path, token)))), today());
     case 'suggest_meal': return suggestMeal(model, input, await readDay(profile, token));
     case 'sweet': return suggestSweet(model, await readDay(profile, token));
     case 'chat': return chat(model, input, await readDay(profile, token), token);
@@ -133,9 +138,9 @@ async function chat(model, { text, filePath }, data, token) {
 // ---- Input ----
 
 function readInput(body, userId) {
-  const { action, text = '', photo_path: photoPath = null, voice_path: voicePath = null, clarification = null, slot = null, date = null, quick = null } = body ?? {};
+  const { action, text = '', photo_path: photoPath = null, photo_paths: photoPaths = null, voice_path: voicePath = null, clarification = null, slot = null, date = null, quick = null } = body ?? {};
   const bad = new UserError(400, 'הבקשה לא תקינה.');
-  if (typeof action !== 'string' || !Object.hasOwn(ACTIONS, action) || typeof text !== 'string' || text.length > MAX_TEXT) throw bad;
+  if (typeof action !== 'string' || !Object.hasOwn(ACTIONS, action) || typeof text !== 'string' || text.length > (action === 'read_purchase' ? MAX_LIST : MAX_TEXT)) throw bad;
   if (photoPath !== null && !isOwnFile(photoPath, userId, 'photos', 'jpg')) throw bad;
   if (voicePath !== null && !isOwnFile(voicePath, userId, 'voice', 'wav')) throw bad;
 
@@ -143,13 +148,14 @@ function readInput(body, userId) {
   if (needsText && !text.trim()) throw bad;
   if (action === 'estimate_photo' && !photoPath) throw bad;
   if (action === 'transcribe' && !voicePath) throw bad;
+  if (action === 'read_purchase' && !(Array.isArray(photoPaths) && photoPaths.length > 0 && photoPaths.length <= MAX_PHOTOS && photoPaths.every((path) => isOwnFile(path, userId, 'photos', 'jpg')))) throw bad;
   if (action === 'suggest_meal' && !SLOT_IDS.includes(slot)) throw bad;
   if (date !== null && !/^\d{4}-\d\d-\d\d$/.test(date)) throw bad;
   if (clarification) {
     const { question, answer: reply } = clarification;
     if (typeof question !== 'string' || typeof reply !== 'string' || question.length > MAX_ANSWER || reply.length > MAX_ANSWER) throw bad;
   }
-  const filePath = { estimate_photo: photoPath, chat: photoPath, transcribe: voicePath }[action] ?? null;
+  const filePath = { estimate_photo: photoPath, chat: photoPath, transcribe: voicePath, read_purchase: photoPaths }[action] ?? null;
   return { action, text: text.trim(), filePath, clarification, slot, date, quick };
 }
 
@@ -235,7 +241,7 @@ async function saveUsage(usage, token, userId) {
 
 async function askGemini(action, request, file, extraRule) {
   const parts = [{ text: request }];
-  if (file) parts.unshift({ inlineData: file });
+  if (file) parts.unshift(...[file].flat().map((inlineData) => ({ inlineData })));
   const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${ACTIONS[action].id}:generateContent`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'x-goog-api-key': process.env.GEMINI_API_KEY },
@@ -245,11 +251,11 @@ async function askGemini(action, request, file, extraRule) {
       generationConfig: {
         responseMimeType: 'application/json',
         responseSchema: SCHEMAS[action],
-        maxOutputTokens: 4000,
+        maxOutputTokens: LONG[action]?.tokens ?? 4000,
         thinkingConfig: { thinkingLevel: 'low' },
       },
     }),
-    signal: AbortSignal.timeout(35_000),
+    signal: AbortSignal.timeout((LONG[action]?.seconds ?? 35) * 1000),
   });
   // The prepaid balance at Google has its own limit, and it can end before the cap of the app
   if (response.status === 402) throw new UserError(402, 'נגמרה היתרה ששולמה מראש ל-Gemini. אפשר לטעון אותה ב-Google AI Studio, ובינתיים להזין ידנית.');

@@ -3,8 +3,10 @@ import { DAY_NAMES, SLOTS, addDays, shortDate, today, weekday } from '../calc.js
 import { comingMenus, readyKitchen, state, stockNow, updateKitchen } from '../data.js';
 import { buyAgain, byGroup, dontBuy, groceryBefore, groceryName, mealsWith, needs, restoreGrocery, setToBuy, shoppingList } from '../groceries.js';
 import { leftText, purchase, putAtHome } from '../stock.js';
-import { busy, checkbox, h, iconButton, openLive, redraw, row as line, saveFailed, screenHead } from '../ui.js';
+import { busy, checkbox, h, icon, iconButton, openLive, redraw, row as line, saveFailed, screenHead } from '../ui.js';
 import { foodTabs } from './food-tabs.js';
+import { openPurchase } from './purchase.js';
+import { spendingRow } from './spending.js';
 import { openHomeList, openStock } from './kitchen.js';
 import { swapButton } from './menu.js';
 
@@ -120,8 +122,13 @@ export async function renderShopping() {
         h('p', { class: 'small' }, 'מה שהתפריט צריך לשבעת הימים הקרובים, פחות מה שנשאר בבית, ומה שהוספת. כל יום נכנס לרשימה יום חדש. מה שסומן נכנס למלאי, ומה שבישלת או אכלת יורד ממנו. ✕ מוריד מוצר מהרשימה בלי לקנות, והוא לא חוזר עד שמחזירים אותו.'),
         home.length > 0 && h('p', { class: 'small' }, `לא ברשימה, כי יש בבית: ${home.sort((a, b) => a.localeCompare(b, 'he')).join(', ')}`)));
   };
-  const homeButton = h('button', { type: 'button', class: 'btn second', onClick: () => openHomeList(shop, change) }, 'מה כבר יש בבית?');
-  redraw(body, form, found, homeButton, list);
+  const homeButton = h('button', { type: 'button', class: 'btn second', onClick: () => openHomeList(shop, change) }, 'מה יש בבית?');
+  const photoButton = h('button', { type: 'button', class: 'btn second', onClick: () => openPurchase({
+    shop, listNames: () => shoppingList(menus, state.meals, shop, state.profile.kitchen, stockNow(ready)).lines.map(({ name }) => name),
+    leftOf: (name) => { const row = atHome(name); return row ? row.left : 0; }, change, onSaved: () => { bought.clear(); draw(); spending.reload(); },
+  }) }, icon('camera'), 'צילום קנייה');
+  const spending = spendingRow();
+  redraw(body, form, found, h('div', { class: 'two' }, homeButton, photoButton), list, spending.view);
   draw();
   return h('div', { class: 'screen compact' }, screenHead('רשימת קניות'), foodTabs('shopping'), body);
 }
