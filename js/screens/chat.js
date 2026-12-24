@@ -1,21 +1,30 @@
-// The chat. The messages are saved with the day. A change enters the plan only after "אישור".
-import { DAY_NAMES, SLOTS, addEntry, shortDate, sumItems, today, weekday } from '../calc.js';
-import { addMeal, getDay, photoUrl, removeFile, setMeal, setWorkout, state, updateDay, uploadPhoto, uploadVoice } from '../data.js';
+// The chat: one place to write or record what happened. The messages are saved with the day, and nothing else
+// changes before "לשמור". What each row does is in ../happened.js, and saving it is in ../save-happened.js.
+import { DAY_NAMES, SLOTS, shortDate, today, weekday } from '../calc.js';
+import { getDay, loadShop, photoUrl, removeFile, state, updateDay, uploadPhoto, uploadVoice } from '../data.js';
+import { describeRow } from '../happened.js';
+import { canUndo, contextNow, saveRows, undoRows } from '../save-happened.js';
 import { askAi, shrinkPhoto } from '../ai.js';
 import { nutrition, recipe } from '../meal-view.js';
 import { MAX_SECONDS, canRecord, startRecording } from '../voice.js';
 import { busy, h, icon, iconButton, saveFailed, screenHead, toast } from '../ui.js';
-import { boxText, hasBox, linkClear } from '../from-fridge.js';
-import { exerciseNumbers } from './exercise.js';
-import { takeBoxes } from './log.js';
+import { exerciseNumbers, performed } from './exercise.js';
+import { askIfLeft } from './log.js';
 
 const slotName = (id) => SLOTS.find((slot) => slot.id === id).name;
 const dayTitle = (date) => (date === today() ? 'היום' : `יום ${DAY_NAMES[weekday(date)]}, ${shortDate(date)}`);
 
+// Messages from before had one change each
+const rowsOf = ({ id, change, changes }) => changes ?? (change ? [change.kind === 'log' ? { ...change, kind: 'ate', id } : { ...change, id }] : []);
+
+// The rows that were taken off before saving, by the id of the message
+const dropped = new Map();
+const isDropped = (message, row) => dropped.get(message.id)?.has(row.id) ?? false;
+
 export async function renderChat() {
   const date = today();
   const list = h('div', { class: 'messages', role: 'log', 'aria-label': 'הודעות' });
-  const input = h('textarea', { rows: '1', maxlength: '600', placeholder: 'כתבי הודעה...', 'aria-label': 'הודעה' });
+  const input = h('textarea', { rows: '1', maxlength: '600', placeholder: 'מה קרה?', 'aria-label': 'הודעה' });
   const photoBox = h('div', { hidden: true, class: 'attached' });
   let photo = null;
   let waiting = false;
@@ -23,13 +32,17 @@ export async function renderChat() {
 
   const scrollDown = () => requestAnimationFrame(() => scrollTo(0, document.body.scrollHeight));
 
+  let context = null;
   const draw = async () => {
     const { chat } = await getDay(date);
+    const rows = chat.flatMap(rowsOf);
+    // The rows are described by the days and the kitchen as they are now
+    if (rows.length) context = { ...contextNow(await loadShop(), performed), days: new Map(await Promise.all([...new Set(rows.map((row) => row.date))].map(async (day) => [day, await getDay(day)]))) };
     const unanswered = !waiting && chat.at(-1)?.role === 'user';
     list.replaceChildren(...[
       !chat.length && h('div', { class: 'card stack' },
-        h('p', {}, 'אפשר לשאול אותי על היום שלך, לבקש שינוי בתפריט או באימון, או לספר מה אכלת. למשל:'),
-        h('div', { class: 'pills' }, ['כמה קלוריות נשארו לי?', 'תחליף לי את ארוחת הערב', 'אכלתי עכשיו בננה'].map((text) =>
+        h('p', {}, 'כתבי או הקליטי מה קרה, גם כמה דברים ביחד. אראה לך מה ישתנה, ורק אחרי שתאשרי הכול יתעדכן. אפשר גם לשאול שאלות.'),
+        h('div', { class: 'pills' }, ['אכלתי עכשיו בננה', 'נגמר לי הטופו', 'קניתי 2 חבילות אורז', 'עשיתי ריקוד במקום האימון', 'כמה קלוריות נשארו לי?'].map((text) =>
           h('button', { type: 'button', class: 'pill', onClick: () => send(text) }, text)))),
       ...chat.map((message) => bubble(message)),
       waiting && h('p', { class: 'bubble ai', role: 'status' }, 'רגע, חושב...'),
@@ -45,62 +58,80 @@ export async function renderChat() {
     if (image) photoUrl(message.photo_path).then((url) => { image.src = url; }, () => image.remove());
     return h('div', { class: message.role === 'user' ? 'bubble mine' : 'bubble ai' },
       h('span', { class: 'sr-only' }, message.role === 'user' ? 'אני:' : 'העוזר:'),
-      image, message.text && h('p', {}, message.text), message.change && proposal(message));
+      image, message.text && h('p', {}, message.text), rowsOf(message).length > 0 && proposal(message));
   }
 
+  // ---- What will change ----
+
   function proposal(message) {
-    const { change } = message;
-    if (message.status === 'approved') return h('p', { class: 'done' }, '✓ אושר ונכנס');
+    const rows = rowsOf(message).map((row) => ({ row, ...describe(row) }));
     if (message.status === 'rejected') return h('p', { class: 'small' }, 'בוטל. שום דבר לא השתנה.');
-    const decide = (button, status) => busy(button, async () => {
+    if (message.status === 'undone') return h('p', { class: 'small' }, 'הוחזר למה שהיה.');
+    if (message.status === 'approved') return saved(message);
+
+    const chosen = rows.filter(({ row, isLost }) => !isLost && !isDropped(message, row));
+    const act = (button, action) => busy(button, async () => {
       try {
-        if (status === 'approved') await apply(message);
-        await updateDay(date, (day) => { day.chat.find((item) => item.id === message.id).status = status; });
-        if (status === 'approved') toast('נכנס ✓');
+        await action();
       } catch (error) {
         console.error(error);
         saveFailed();
       }
       await draw();
     });
-    const approve = h('button', { type: 'button', class: 'btn', onClick: () => decide(approve, 'approved') }, 'אישור');
-    const reject = h('button', { type: 'button', class: 'btn cancel', onClick: () => decide(reject, 'rejected') }, 'ביטול');
-    return h('div', { class: 'proposal stack small-gap' }, describe(change), h('div', { class: 'two' }, approve, reject));
-  }
-
-  function describe({ kind, date: day, slot, meal, items, workout }) {
-    if (kind === 'meal') {
-      return [h('h3', {}, `${slotName(slot)}, ${dayTitle(day)}`), h('p', { class: 'strong' }, meal.name),
-        h('details', {}, h('summary', { class: 'small' }, `${nutrition(meal)}. לפרטים`), h('div', { class: 'stack small-gap' }, recipe(meal)))];
-    }
-    if (kind === 'log') {
-      return [h('h3', {}, `רישום ל${slotName(slot)}, היום`),
-        h('ul', { class: 'list' }, items.map((item) => h('li', {}, `${[item.name, item.amount].filter(Boolean).join(', ')}: ${nutrition(item)}`))),
-        h('p', {}, `סך הכול: ${nutrition(sumItems(items))} `, h('span', { class: 'tag' }, 'הערכה')),
-        hasBox(linkClear(items, state.profile.kitchen)) && h('p', { class: 'small' }, `יירד מהמקרר: ${linkClear(items, state.profile.kitchen).filter(({ box }) => box).map(({ box }) => boxText(box)).join(', ')}.`),
-        h('p', { class: 'small' }, `הרישום יבוא במקום ההצעה שבתפריט ל${slotName(slot)}.`)];
-    }
-    return [h('h3', {}, `${workout.title}, ${dayTitle(day)}`),
-      workout.exercises.length > 0 && h('ul', { class: 'list' }, workout.exercises.map((exercise) => h('li', {}, `${exercise.name}: ${exerciseNumbers(exercise)}`))),
-      workout.minutes && h('p', {}, `${workout.minutes} דקות`)];
-  }
-
-  // The id of the message is the id of the entry, so approving twice cannot log the food twice
-  async function apply({ id, change }) {
-    if (change.date < today()) throw new Error('The day of this change is over');
-    if (change.kind === 'meal') return setMeal(change.date, change.slot, await addMeal(change.slot, change.meal));
-    if (change.kind === 'workout') return setWorkout(change.date, change.workout);
-    const items = linkClear(change.items, state.profile.kitchen);
-    let isNew = false;
-    await updateDay(change.date, (day) => {
-      isNew = !day.food_log.some((entry) => entry.id === id);
-      if (!isNew) return;
-      day.food_log = addEntry(day.food_log, {
-        id, slot: change.slot, items, source: 'text', place: 'home', estimated: true, photo_path: null, time: new Date().toISOString(),
+    const approve = h('button', { type: 'button', class: 'btn', disabled: !chosen.length, onClick: () => act(approve, async () => {
+      const open = await saveRows({ id: message.id, date }, chosen.map(({ row }) => row), context, (day, undo) => {
+        const found = day.chat.find((item) => item.id === message.id);
+        Object.assign(found, { status: 'approved', undo, saved: chosen.map(({ title }) => title) });
       });
-    });
-    if (isNew && hasBox(items)) await takeBoxes([], items);
-    return undefined;
+      toast('נשמר ✓');
+      if (open) askIfLeft(open);
+    }) }, 'לשמור');
+    const reject = h('button', { type: 'button', class: 'btn cancel', onClick: () => act(reject, () => updateDay(date, (day) => { day.chat.find((item) => item.id === message.id).status = 'rejected'; })) }, 'ביטול');
+    return h('div', { class: 'proposal stack small-gap' },
+      h('ul', { class: 'changes' }, rows.map((item) => changeRow(message, item, rows.length > 1))),
+      h('div', { class: 'two' }, approve, reject));
+  }
+
+  function changeRow(message, { row, title, note, more, isLost }, canDrop) {
+    const off = isDropped(message, row);
+    const drop = () => {
+      const ids = dropped.get(message.id) ?? new Set();
+      if (off) ids.delete(row.id);
+      else ids.add(row.id);
+      dropped.set(message.id, ids);
+      draw();
+    };
+    const day = row.date !== date && dayTitle(row.date);
+    return h('li', { class: off || isLost ? 'off' : '' },
+      h('div', { class: 'grow' }, h('span', { class: 'strong' }, title), h('small', {}, off ? 'לא יישמר' : [day, note].filter(Boolean).join(' · ')), !off && more),
+      canDrop && !isLost && (off ? h('button', { type: 'button', class: 'btn text', 'aria-label': `להחזיר: ${title}`, onClick: drop }, 'להחזיר') : iconButton('close', `להוריד: ${title}`, drop)));
+  }
+
+  function saved(message) {
+    const undo = canUndo(message) && h('button', { type: 'button', class: 'btn text', onClick: () => busy(undo, async () => {
+      try {
+        const isAll = await undoRows({ ...message, date }, (day) => { day.chat.find((item) => item.id === message.id).status = 'undone'; });
+        toast(isAll ? 'הוחזר ✓' : 'הוחזר, חוץ ממה ששינית מאז.');
+      } catch (error) {
+        console.error(error);
+        saveFailed();
+      }
+      await draw();
+    }) }, 'להחזיר למה שהיה');
+    return h('div', { class: 'proposal' }, h('p', { class: 'done' }, '✓ נשמר'),
+      message.saved?.length > 0 && h('p', { class: 'small' }, message.saved.join('\n')), undo);
+  }
+
+  function describe(row) {
+    if (row.kind === 'meal') {
+      return { title: `${slotName(row.slot)}: ${row.meal.name}`, note: 'במקום מה שבתפריט', more: h('details', {}, h('summary', { class: 'small' }, `${nutrition(row.meal)}. לפרטים`), h('div', { class: 'stack small-gap' }, recipe(row.meal))) };
+    }
+    if (row.kind === 'workout') {
+      const { workout } = row;
+      return { title: workout.title, note: ['במקום האימון שבתוכנית', workout.minutes && `${workout.minutes} דקות`].filter(Boolean).join(' · '), more: workout.exercises.length > 0 && h('ul', { class: 'list small' }, workout.exercises.map((exercise) => h('li', {}, `${exercise.name}: ${exerciseNumbers(exercise)}`))) };
+    }
+    return describeRow(row, context.days.get(row.date), state.profile.kitchen, context);
   }
 
   // The message is saved before the question is sent, so it is never lost
@@ -127,7 +158,7 @@ export async function renderChat() {
     try {
       const answer = await askAi('chat', { text: message.text, photo_path: message.photo_path });
       const reply = { id: crypto.randomUUID(), role: 'ai', text: answer.text, time: new Date().toISOString() };
-      if (answer.proposed_change) Object.assign(reply, { change: answer.proposed_change, status: 'pending' });
+      if (answer.changes?.length) Object.assign(reply, { changes: answer.changes.map((change) => ({ ...change, id: crypto.randomUUID() })), status: 'pending' });
       await updateDay(date, (day) => { if (!day.chat.some((item) => item.id === reply.id)) day.chat.push(reply); });
     } catch (error) {
       console.error(error);
@@ -247,7 +278,7 @@ export async function renderChat() {
   await draw();
   if ((await getDay(date)).chat.length) scrollDown();
   return h('div', { class: 'screen chat' },
-    screenHead('צ׳אט'),
+    screenHead('מה קרה?'),
     list,
     h('form', { class: 'composer', onSubmit: submit }, photoBox,
       h('div', { class: 'composer-row' }, sendButton, input, clock, micButton, iconButton('camera', 'צירוף תמונה', () => picker.click()), picker)));

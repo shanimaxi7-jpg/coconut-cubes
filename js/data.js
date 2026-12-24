@@ -325,28 +325,6 @@ export async function changePlannedExercises(title, date, mutate) {
   }
 }
 
-// change: a workout that was approved in the chat. Exercises that were already done stay ticked.
-export function setWorkout(date, change) {
-  return updateDay(date, (day) => {
-    const before = day.workout;
-    const keepsExtra = change.type === 'strength' && before.type === 'strength';
-    day.workout = {
-      type: change.type,
-      title: change.title,
-      extra: keepsExtra ? before.extra : null,
-      extra_done: keepsExtra ? before.extra_done : false,
-      exercises: change.exercises.map((exercise) => {
-        const existing = before.exercises?.find((item) => item.exercise_id === exercise.exercise_id);
-        return { ...exercise, done: existing?.done ?? false, moved_from: existing?.moved_from ?? null };
-      }),
-      walk: change.type === 'walk' ? { planned: change.minutes, minutes: change.minutes, speed: null, incline: change.incline, calories: null, done: false } : null,
-      yoga: change.type === 'yoga' ? { done: false } : null,
-      ...(before.makeup_minutes && { makeup_minutes: before.makeup_minutes }),
-      ...(before.others && { others: before.others }),
-    };
-  });
-}
-
 // ---- Files: private, shown only with a signed link that expires ----
 
 async function upload(path, blob, contentType) {

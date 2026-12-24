@@ -1,6 +1,7 @@
 // Checks every answer of the model. Nothing is used before its structure is checked.
 import { readFileSync } from 'node:fs';
 import { SLOTS, addDays, sumItems } from '../js/calc.js';
+import { UPDATE_KINDS } from './_prompt.js';
 
 const PRODUCT_NAMES = new Set(JSON.parse(readFileSync(new URL('../data/shopping.json', import.meta.url), 'utf8')).products.map(({ name }) => name));
 
@@ -105,28 +106,74 @@ export function readPurchase(result, now) {
 
 export const readTranscript = (result) => ({ text: typeof result.text === 'string' ? result.text.trim().slice(0, 600) : '' });
 
+// changes: what happened, one row for each thing, and then a change of the plan
 export function readChat(result, now, exercises) {
-  const answer = { text: string(result.text, 1500, 'chat text') };
-  const change = readChange(result, now, exercises);
-  if (change) {
-    answer.proposed_change = change;
-    answer.dairy = answer.proposed_change.kind === 'meal' && mealHasDairy(answer.proposed_change.meal);
-  }
-  return answer;
+  const updates = Array.isArray(result.updates) ? result.updates.slice(0, MAX_UPDATES) : [];
+  const read = updates.map((update) => readUpdate(update, now, exercises));
+  const plan = readPlanChange(result, now, exercises);
+  const changes = [...read.filter(Boolean), ...plan];
+  // A row that cannot be read must not disappear quietly
+  const isMissing = read.some((update) => !update);
+  return {
+    text: [string(result.text, 1500, 'chat text'), isMissing && 'חלק ממה שכתבת לא הובן, אז הוא לא ברשימה. אפשר לכתוב אותו שוב.'].filter(Boolean).join('\n'),
+    changes, dairy: plan.some(({ kind, meal }) => kind === 'meal' && mealHasDairy(meal)),
+  };
 }
 
-function readChange({ meal_change: mealChange, workout_change: workout, food_log: log }, now, exercises) {
+const MAX_UPDATES = 20;
+const FOOD_SLOTS = [...SLOT_IDS, 'extra', 'night', 'drink'];
+const FEELINGS = ['easy', 'right', 'hard', 'pain'];
+const NEEDS_NAME = ['drank', 'bought', 'finished', 'cooked', 'thawed', 'frozen', 'opened', 'to_buy', 'not_to_buy', 'other_workout', 'workout_part'];
+
+// Something that already happened. null when it cannot be used.
+function readUpdate(update, now, exercises) {
+  const { kind } = update ?? {};
+  if (!UPDATE_KINDS.includes(kind)) return null;
+  const words = (value, max) => (typeof value === 'string' ? value.trim().slice(0, max) : '');
+  const amount = (value, max) => (Number.isFinite(value) && value > 0 && value <= max ? value : null);
+  const date = words(update.date, 10) || now;
+  if (!/^\d{4}-\d\d-\d\d$/.test(date) || date > now || date < addDays(now, -6)) return null;
+  const name = words(update.name, 60);
+  if (NEEDS_NAME.includes(kind) && !name) return null;
+  const base = { kind, date };
+  const whole = (value, max) => (amount(value, max) === null ? null : Math.max(1, Math.round(value)));
+
+  switch (kind) {
+    case 'ate': {
+      if (!FOOD_SLOTS.includes(update.slot)) return null;
+      try {
+        return { ...base, slot: update.slot, time: /^([01]\d|2[0-3]):[0-5]\d$/.test(update.time ?? '') ? update.time : null, out: update.out === true, items: array(update.items, 1, 20, 'items').map(readEaten) };
+      } catch {
+        return null;
+      }
+    }
+    case 'drank': return { ...base, name, count: Math.min(whole(update.count, 20) ?? 1, 20) };
+    case 'bought': return { ...base, name, product: PRODUCT_NAMES.has(update.product) ? update.product : null, count: amount(update.count, 200), grams: amount(update.grams, 50000) };
+    case 'cooked': return { ...base, name, portions: whole(update.portions, 40), recipe: words(update.recipe, 450) };
+    case 'other_workout': return { ...base, name, minutes: whole(update.minutes, 600), instead: ['all', 'extra'].includes(update.instead) ? update.instead : null };
+    case 'workout_part': return { ...base, name, minutes: whole(update.minutes, 600) };
+    case 'exercise': {
+      const id = update.exercise_id;
+      if (typeof id !== 'string' || !(Object.hasOwn(exercises, id) || /^custom:.{1,80}$/.test(id))) return null;
+      return { ...base, exercise_id: id, name: exercises[id]?.name ?? id.slice(7), sets: whole(update.sets, 20), reps: whole(update.reps, 200), weight: amount(update.weight, 500), feel: FEELINGS.includes(update.feel) ? update.feel : null };
+    }
+    case 'weighed': return update.weight >= 30 && update.weight <= 250 ? { ...base, weight: Math.round(update.weight * 10) / 10 } : null;
+    default: return { ...base, ...(name && { name }) };
+  }
+}
+
+function readPlanChange({ meal_change: mealChange, workout_change: workout }, now, exercises) {
   const readSlot = (slot) => { if (!SLOT_IDS.includes(slot)) throw bad('slot'); return slot; };
   const readDate = (date) => { if (!/^\d{4}-\d\d-\d\d$/.test(date) || date < now || date > addDays(now, 6)) throw bad('date'); return date; };
 
-  if (log?.items?.length) return { kind: 'log', date: now, slot: readSlot(log.slot), items: array(log.items, 1, 20, 'items').map(readEaten) };
-  if (mealChange?.meal) return { kind: 'meal', date: readDate(mealChange.date), slot: readSlot(mealChange.slot), meal: readMeal(mealChange.meal) };
-  if (!workout?.type) return null;
+  const changes = [];
+  if (mealChange?.meal) changes.push({ kind: 'meal', date: readDate(mealChange.date), slot: readSlot(mealChange.slot), meal: readMeal(mealChange.meal) });
+  if (!workout?.type) return changes;
 
   const date = readDate(workout.date);
   if (!['strength', 'walk', 'yoga', 'rest'].includes(workout.type)) throw bad('workout type');
   const list = workout.type === 'strength' ? array(workout.exercises, 1, 15, 'exercises') : [];
-  return {
+  return [...changes, {
     kind: 'workout', date,
     workout: {
       type: workout.type,
@@ -143,5 +190,5 @@ function readChange({ meal_change: mealChange, workout_change: workout, food_log
       minutes: Number.isFinite(workout.minutes) && workout.minutes > 0 && workout.minutes <= 600 ? workout.minutes : null,
       incline: Number.isFinite(workout.incline) && workout.incline >= 0 && workout.incline <= 30 ? workout.incline : null,
     },
-  };
+  }];
 }

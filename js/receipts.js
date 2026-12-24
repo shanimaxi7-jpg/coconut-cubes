@@ -37,9 +37,9 @@ function byName(shop, items) {
   return rows;
 }
 
-// leftOf: how much of a product there is now. date: of the receipt, or null.
+// leftOf: how much of a product there is now. date: of the receipt, or null. from: 'photo', or 'hand' from the chat.
 // What was already ticked on the same trip is not added a second time: the real amount replaces it.
-export function bringHome(kitchen, shop, items, { leftOf, date = null, now = Date.now() }) {
+export function bringHome(kitchen, shop, items, { leftOf, date = null, now = Date.now(), from = 'photo' }) {
   const noon = date && Date.parse(`${date}T12:00:00`);
   for (const [name, grams] of byName(shop, items)) {
     const row = kitchen.home.find((other) => other.name === name);
@@ -47,13 +47,13 @@ export function bringHome(kitchen, shop, items, { leftOf, date = null, now = Dat
     if (row?.from === 'list' && Date.parse(row.since) > tripStart) {
       const before = row.grams - (row.bought ?? row.grams);
       if (grams !== null && row.grams !== null) row.grams = Math.round(before + grams);
-      row.from = 'photo';
+      row.from = from;
       delete row.bought;
       continue;
     }
     // Something new was eaten from since the day it was bought, and not since the photo
     const since = !row && noon && noon < now ? noon : now;
-    putAtHome(kitchen, name, grams, 'photo', row ? leftOf(name) : 0, new Date(since).toISOString());
+    putAtHome(kitchen, name, grams, from, row ? leftOf(name) : 0, new Date(since).toISOString());
   }
 }
 

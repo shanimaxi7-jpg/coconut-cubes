@@ -40,6 +40,17 @@ export function describeDay(data, exercises) {
 
 export const describeRules = (profile) => (profile.food_rules ? `העדפות האוכל שלה: ${profile.food_rules}` : '');
 
+// Only the names, so an update can say exactly which one it is about
+export function describeKitchen({ kitchen, drinks }) {
+  const states = { cooked: '', thawed: ', הופשר', frozen: ', במקפיא' };
+  const boxes = (kitchen?.items ?? []).map(({ name, portions, state }) => `${name}${portions > 0 ? ` (${portions} מנות)` : ''}${states[state] ?? ''}`);
+  return [
+    `במקרר בקופסאות: ${boxes.join('; ') || 'אין'}.`,
+    `מוצרים בבית: ${(kitchen?.home ?? []).map(({ name }) => name).join(', ') || 'לא רשום'}.`,
+    `המשקאות שלה: ${[...(drinks ?? []).map(({ name }) => name), 'מים'].join(', ')}.`,
+  ].join('\n');
+}
+
 export const describeExercises = (exercises) => `תרגילים מוכרים (exercise_id: שם): ${Object.entries(exercises).map(([id, { name }]) => `${id}: ${name}`).join(', ')}.`;
 
 function describeEntry(entry) {

@@ -335,6 +335,14 @@ summary { min-height: 28px; cursor: pointer; font-size: 15px; font-weight: 600; 
 .bubble.mine { justify-self: start; background: var(--mint); border-start-start-radius: 6px; }
 .bubble.ai { justify-self: end; background: #fffdf9; border-end-end-radius: 6px; }
 .proposal { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
+.changes { display: grid; margin: 0; padding: 0; list-style: none; }
+.chat { padding-bottom: 72px; }
+.changes li { display: flex; align-items: center; gap: 6px; min-height: 48px; padding: 5px 0; border-bottom: 1px solid var(--line); }
+.changes li:last-child { border-bottom: 0; }
+.changes .strong, .changes small { display: block; }
+.changes small { color: var(--soft); }
+.changes .off .strong { color: var(--soft); font-weight: 500; text-decoration: line-through; }
+.bubble.ai:has(.proposal) { width: 92%; max-width: 92%; }
 .composer { position: fixed; z-index: 3; inset: auto 0 var(--nav); max-width: 480px; margin: 0 auto !important; padding: 8px; border-radius: 24px 24px 0 0; background: rgb(255 249 241 / 96%); box-shadow: 0 -3px 16px rgb(122 86 45 / 12%); }
 .composer-row { display: flex; align-items: end; gap: 4px; }
 .composer textarea { flex: 1; min-width: 0; min-height: 44px; max-height: 140px; padding-block: 9px; border-radius: 22px; resize: none; }

@@ -30,6 +30,14 @@ const valuesFor = (exercise, advice, byReps) => ({
   weight: exercise.done ? exercise.weight : exercise.weight ?? advice.weight,
 });
 
+// A done exercise with the numbers of the coach, for a tick and for the chat
+export function performed(exercise, date) {
+  const { info, target, advice } = adviceFor(exercise, date);
+  const byReps = info.bodyweight && advice.weight === null;
+  const values = valuesFor(exercise, advice, byReps);
+  return { ...values, target: { sets: target.sets, reps: byReps ? values.reps : target.reps } };
+}
+
 // A new personal best, once for every time it is beaten
 function celebrate(best, exercise, fields, info) {
   if (!isRecord(best, fields, info.bodyweight) || (exercise.done && isRecord(best, { ...exercise, feel: null }, info.bodyweight))) return;
@@ -55,7 +63,7 @@ export function exerciseRow(day, exercise, change, locked) {
     justDone = exercise.done ? null : key;
     if (exercise.done) return set({ done: false });
     const best = bestOf(state.history, id, day.date);
-    const saved = await set({ ...values, target: { sets: target.sets, reps: byReps ? values.reps : target.reps }, done: true });
+    const saved = await set({ ...performed(exercise, day.date), done: true });
     if (saved) celebrate(best, exercise, values, info);
     return saved;
   };

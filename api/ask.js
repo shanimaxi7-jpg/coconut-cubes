@@ -3,7 +3,7 @@
 import { readFileSync } from 'node:fs';
 import { addDays, today, menuForDate, workoutForDate } from '../js/calc.js';
 import { hasDairy, readChat, readEstimate, readPurchase, readSuggestion, readSweet, readTranscript } from './_answer.js';
-import { caloriesForMeal, caloriesLeft, describeDay, describeExercises, describeRules } from './_context.js';
+import { caloriesForMeal, caloriesLeft, describeDay, describeExercises, describeKitchen, describeRules } from './_context.js';
 import { CALORIES_RETRY, DAIRY_RETRY, FINAL_ANSWER_RULE, PROMPTS, SCHEMAS } from './_prompt.js';
 
 const SUPABASE_URL = 'https://gnaxchyykudlgqgndyne.supabase.co';
@@ -124,7 +124,7 @@ async function chat(model, { text, filePath }, data, token) {
   const messages = earlier.slice(-CHAT_MESSAGES)
     .map((message) => `${message.role === 'user' ? 'היא' : 'את/ה'}: ${message.text || '(תמונה)'}`).join('\n');
   const request = [
-    describeDay(data, EXERCISES), describeExercises(EXERCISES),
+    describeDay(data, EXERCISES), describeKitchen(data.profile), describeExercises(EXERCISES),
     messages && `ההודעות האחרונות:\n${messages}`,
     `ההודעה החדשה שלה: ${text || 'צירפתי תמונה.'}`,
   ].filter(Boolean).join('\n\n');
@@ -132,7 +132,7 @@ async function chat(model, { text, filePath }, data, token) {
   let result = readChat(await model(request, file), data.now, EXERCISES);
   if (result.dairy) result = readChat(await model(request, file, DAIRY_RETRY), data.now, EXERCISES);
   if (result.dairy) throw new Error('Dairy in the proposed change, twice');
-  return { text: result.text, proposed_change: result.proposed_change ?? null };
+  return { text: result.text, changes: result.changes };
 }
 
 // ---- Input ----
