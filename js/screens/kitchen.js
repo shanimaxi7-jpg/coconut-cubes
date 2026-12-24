@@ -258,36 +258,53 @@ function portionFields(item) {
   // How many portions the whole pot made, also after some of them were eaten
   const made = () => (isNew ? readNumber(portions) : item.made ?? item.portions);
 
-  // The numbers belong to this recipe. Numbers that were typed by hand are never replaced on saving.
+  // The numbers belong to this recipe. They follow it by themselves when it changes.
   let base = text.value.trim();
   let typed = Boolean(item?.typed);
   let pot = null;
   let gaveUp = false;
+  let isAsking = false;
+  // A change makes the answer that is on its way too old
+  let run = 0;
+  let pending = null;
   const isStale = () => {
     const recipe = text.value.trim();
-    if (gaveUp || typed || !recipe || !(made() > 0)) return false;
+    if (gaveUp || !recipe || !(made() > 0)) return false;
+    // Numbers that were typed before the recipe belong to it
+    if (typed) return Boolean(base) && recipe !== base;
     return recipe !== base || readNumber(calories) === null;
   };
   const share = () => {
     calories.value = String(Math.round(pot.calories / made()));
     protein.value = String(Math.round(pot.protein / made()));
   };
-  text.addEventListener('input', () => {
+  const cancel = () => {
+    run += 1;
+    pending = null;
     gaveUp = false;
-    if (text.value.trim() === base) redraw(answerArea);
-    else if (typed) say('המספרים שנכתבו ביד לא השתנו. לעדכון לוחצים על "חישוב קלוריות למנה".', 'small');
-    else if (isStale()) say('הקלוריות והחלבון יחושבו בשמירה.', 'small');
+    isAsking = false;
+  };
+  const start = () => (pending ??= estimate());
+  text.addEventListener('input', () => {
+    cancel();
+    if (isStale()) say('הקלוריות והחלבון יתעדכנו עוד רגע.', 'small');
+    else redraw(answerArea);
   });
   portions.addEventListener('input', () => { if (isNew && pot && !typed && made() > 0) share(); });
-  for (const input of [calories, protein]) input.addEventListener('input', () => { typed = readNumber(calories) !== null; });
+  for (const input of [calories, protein]) input.addEventListener('input', () => { cancel(); typed = readNumber(calories) !== null; redraw(answerArea); });
+  // The field was left, so the recipe is complete
+  for (const input of [text, portions]) input.addEventListener('change', () => { if (isStale()) start(); });
 
   const estimate = async (clarification = null) => {
     const recipe = text.value.trim();
+    cancel();
+    const mine = run;
     if (!recipe || !(made() > 0)) { say('צריך לכתוב מה נכנס וכמה מנות יצאו.'); return false; }
-    say('רגע, חושב...', 'small');
+    say('רגע, מחשב...', 'small');
     try {
       const result = await askAi('estimate_text', { text: `בישלתי סיר שלם. להעריך את כל הכמות יחד, ולא מנה אחת. מה נכנס: ${recipe}`, clarification });
-      if (result.question) { gaveUp = true; ask(result.question); return false; }
+      if (mine !== run) return true;
+      if (result.question) { gaveUp = true; isAsking = true; ask(result.question); return false; }
       pot = { ...sumItems(result.items), uses: usesOfAll(result.items) };
       share();
       base = recipe;
@@ -295,10 +312,24 @@ function portionFields(item) {
       say(`הערכה לכל הסיר: ${nutrition({ calories: Math.round(pot.calories), protein: Math.round(pot.protein) })}. חילקתי ל-${made()} מנות, ואפשר לתקן.`, 'small');
       return true;
     } catch (error) {
+      if (mine !== run) return true;
       gaveUp = true;
-      say(`${error.message} שמירה נוספת תשאיר את המספרים כמו שהם.`);
+      say(`${error.message} שמירה תשאיר את המספרים כמו שהם.`);
+      return false;
+    } finally {
+      if (mine === run) pending = null;
+    }
+  };
+  const refresh = async () => {
+    if (isAsking) {
+      isAsking = false;
+      toast('יש שאלה על מה שנכנס לסיר. שמירה נוספת תשאיר את המספרים כמו שהם.', true);
       return false;
     }
+    while (pending || isStale()) {
+      if (!await start()) { isAsking = false; return false; }
+    }
+    return true;
   };
   const ask = (question) => {
     const answer = h('input', { type: 'text', maxlength: '300' });
@@ -308,7 +339,7 @@ function portionFields(item) {
   const button = h('button', { type: 'button', class: 'btn second', onClick: () => busy(button, () => estimate()) }, 'חישוב קלוריות למנה');
 
   return {
-    refresh: async () => !isStale() || estimate(),
+    refresh,
     view: h('div', { class: 'stack' },
       field('מה נכנס לסיר? (לא חובה)', text, 'כדאי לכתוב גם כמויות'),
       field(isNew ? 'כמה מנות יצאו? (לא חובה)' : 'כמה מנות נשארו?', portions),
