@@ -1,8 +1,10 @@
 // One exercise of the strength workout: its picture, the weight, and what the coach suggests
-import { DAY_NAMES, shortDate, weekday } from '../calc.js';
-import { FEELINGS, performances, plannedTarget, startOf, stepOf, suggest } from '../coach.js';
+import { DAY_NAMES, shortDate, today, weekday } from '../calc.js';
+import { FEELINGS, bestOf, isRecord, performances, plannedTarget, startOf, stepOf, suggest } from '../coach.js';
+import { confetti } from '../confetti.js';
 import { saveProfile, state } from '../data.js';
 import { busy, checkbox, field, h, icon, numberInput, openSheet, readNumber, row, saveFailed, toast } from '../ui.js';
+import { REST, forgetSets, setTicks } from './sets.js';
 
 // An exercise that was added in the chat is not in the file, so it carries its own name
 export const exerciseInfo = (exercise) => state.exercises[exercise.exercise_id] ?? { name: exercise.name };
@@ -28,6 +30,13 @@ const valuesFor = (exercise, advice, byReps) => ({
   weight: exercise.done ? exercise.weight : exercise.weight ?? advice.weight,
 });
 
+// A new personal best, once for every time it is beaten
+function celebrate(best, exercise, fields, info) {
+  if (!isRecord(best, fields, info.bodyweight) || (exercise.done && isRecord(best, { ...exercise, feel: null }, info.bodyweight))) return;
+  toast(`שיא אישי: ${fields.weight ? weightText(fields.weight, info) : `${fields.reps} חזרות`}!`);
+  confetti();
+}
+
 // Only the exercise that was just ticked asks how it felt
 let justDone = null;
 
@@ -42,9 +51,13 @@ export function exerciseRow(day, exercise, change, locked) {
   const values = valuesFor(exercise, advice, byReps);
   const set = (fields) => change((next) => { Object.assign(next.workout.exercises.find(sameExercise(id)), fields); });
   const key = `${day.date} ${id}`;
-  const toggle = () => {
+  const toggle = async () => {
     justDone = exercise.done ? null : key;
-    return set(exercise.done ? { done: false } : { ...values, target: { sets: target.sets, reps: byReps ? values.reps : target.reps }, done: true });
+    if (exercise.done) return set({ done: false });
+    const best = bestOf(state.history, id, day.date);
+    const saved = await set({ ...values, target: { sets: target.sets, reps: byReps ? values.reps : target.reps }, done: true });
+    if (saved) celebrate(best, exercise, values, info);
+    return saved;
   };
   const feel = (value) => {
     justDone = null;
@@ -84,6 +97,7 @@ function stepper(label, input, step) {
   const move = (direction) => {
     const next = Math.max(Number(input.min) || 0, Math.round(((readNumber(input) || 0) + direction * step) * 100) / 100);
     input.value = String(next);
+    input.dispatchEvent(new Event('input'));
   };
   return field(label, h('div', { class: 'stepper' },
     h('button', { type: 'button', class: 'cup-btn', 'aria-label': `פחות, ${label}`, onClick: () => move(-1) }, '−'),
@@ -107,23 +121,37 @@ export function openExercise(exercise, date, change) {
   drawFeelings();
 
   const button = h('button', { type: 'submit', class: 'btn' }, exercise.done ? 'שמירה' : 'שמירה וסימון וי');
+  // The sets are ticked during the workout, so only today and before it is saved
+  let ticked = 0;
+  const isPart = () => ticked > 0 && ticked < readNumber(sets);
+  const ticks = date === today() && !exercise.done && setTicks({
+    key: `${date} ${id}`, count: () => readNumber(sets) || 1, rest: plan.rest ?? REST,
+    onChange: (count) => { ticked = count; button.textContent = isPart() ? `לסיים עם ${count === 1 ? 'סט אחד' : `${count} סטים`}` : 'שמירה וסימון וי'; },
+  });
+  if (ticks) sets.addEventListener('input', ticks.draw);
+  const best = bestOf(state.history, id, date);
   const save = (event) => {
     event.preventDefault();
     busy(button, async () => {
       const fields = {
-        sets: readNumber(sets), reps: readNumber(reps), weight: readNumber(weight), feel, done: true,
+        sets: isPart() ? ticked : readNumber(sets), reps: readNumber(reps), weight: readNumber(weight), feel, done: true,
         target: exercise.done && exercise.target ? exercise.target : { sets: target.sets, reps: byReps && !exercise.done ? advice.reps : target.reps },
       };
-      if (await change((next) => { Object.assign(next.workout.exercises.find(sameExercise(id)), fields); })) dialog.close();
+      if (await change((next) => { Object.assign(next.workout.exercises.find(sameExercise(id)), fields); })) {
+        if (ticks) forgetSets();
+        dialog.close();
+        celebrate(best, exercise, fields, info);
+      }
     });
   };
   const dialog = openSheet(info.name, h('form', { class: 'stack', onSubmit: save },
     exercisePicture(info),
     !exercise.done && coachLine(advice, info, byReps),
-    last && h('p', { class: 'small' }, `פעם קודמת, ${shortDate(last.date)}: ${exerciseNumbers(last)}${last.feel ? ` · ${feelingName(last.feel)}` : ''}`),
+    last && h('p', { class: 'small' }, `פעם קודמת, ${shortDate(last.date)}: ${exerciseNumbers(last)}${last.feel ? ` · ${feelingName(last.feel)}` : ''}${best?.weight ? ` · שיא: ${best.weight} ק"ג` : ''}`),
     stepper(`משקל (ק"ג${info.per_hand ? ' לכל יד' : ''})`, weight, step),
     info.bodyweight && h('small', {}, 'בתרגיל בלי משקל אפשר להשאיר את המשקל ריק.'),
     h('div', { class: 'two' }, stepper('סטים', sets, 1), stepper('חזרות בכל סט', reps, 1)),
+    ticks && ticks.view,
     h('div', { class: 'stack small-gap' }, h('span', { class: 'small' }, 'איך זה הרגיש? (רשות)'), feelings),
     button,
     settings(id, { step, ...plannedTarget(plan, exercise) }, () => { dialog.close(); change(() => {}); })));
@@ -133,14 +161,15 @@ export function openExercise(exercise, date, change) {
 function settings(id, { step, sets, reps }, onSaved) {
   const inputs = {
     step: numberInput(step, { min: '0.25', max: '50' }), sets: numberInput(sets, { min: '1', max: '20', step: '1' }), reps: numberInput(reps, { min: '1', max: '200', step: '1' }),
+    rest: numberInput(state.profile.workout_plan.rest ?? REST, { min: '10', max: '600', step: '5', inputmode: 'numeric' }),
   };
   const button = h('button', { type: 'button', class: 'btn second' }, 'שמירת ההגדרות');
   button.addEventListener('click', () => busy(button, async () => {
     if (!Object.values(inputs).every((input) => input.value && input.reportValidity())) return;
     const { workout_plan: plan } = state.profile;
-    const values = Object.fromEntries(Object.entries(inputs).map(([name, input]) => [name, readNumber(input)]));
+    const { rest, ...values } = Object.fromEntries(Object.entries(inputs).map(([name, input]) => [name, readNumber(input)]));
     try {
-      await saveProfile({ workout_plan: { ...plan, coach: { ...plan.coach, [id]: { ...plan.coach?.[id], ...values } } } });
+      await saveProfile({ workout_plan: { ...plan, rest, coach: { ...plan.coach, [id]: { ...plan.coach?.[id], ...values } } } });
       onSaved();
       toast('ההגדרות נשמרו ✓');
     } catch (error) {
@@ -150,5 +179,6 @@ function settings(id, { step, sets, reps }, onSaved) {
   }));
   return h('details', {}, h('summary', { class: 'small' }, 'הגדרות התרגיל'), h('div', { class: 'stack small-gap' },
     h('div', { class: 'three' }, field('קפיצה (ק"ג)', inputs.step), field('יעד סטים', inputs.sets), field('יעד חזרות', inputs.reps)),
+    field('מנוחה בין סטים, בכל התרגילים (שניות)', inputs.rest),
     h('small', {}, 'הקפיצה היא כמה מוסיפים כשעולים במשקל. היעד חל מהאימון הבא.'), button));
 }

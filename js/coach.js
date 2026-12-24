@@ -29,6 +29,20 @@ export const performances = (history, id, beforeDate = null) => history
   .filter((row) => beforeDate === null || row.date < beforeDate)
   .flatMap(({ date, workout }) => (workout?.exercises ?? []).filter((exercise) => exercise.exercise_id === id && exercise.done).map((exercise) => ({ ...exercise, date })));
 
+// The best so far, without the day itself. null when it was never logged before, because a first time is no record.
+export function bestOf(history, id, exceptDate) {
+  const done = performances(history, id).filter(({ date }) => date !== exceptDate);
+  const weights = done.map(({ weight }) => weight).filter((weight) => weight > 0);
+  if (weights.length) return { weight: Math.max(...weights) };
+  return done.length ? { reps: Math.max(...done.map(({ reps }) => reps)) } : null;
+}
+
+export function isRecord(best, { weight, reps, feel }, bodyweight = false) {
+  if (!best || feel === 'pain') return false;
+  if (best.weight) return weight > best.weight;
+  return Boolean(bodyweight) && !weight && reps > best.reps;
+}
+
 const round = (number) => Math.round(number * 100) / 100;
 const kilos = (weight) => `${weight} ק"ג`;
 

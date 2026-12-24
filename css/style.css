@@ -302,6 +302,14 @@ summary { min-height: 28px; cursor: pointer; font-size: 15px; font-weight: 600; 
 .stepper { display: flex; align-items: center; gap: 7px; }
 .stepper input:not([type="checkbox"]) { min-width: 0; padding-inline: 4px; font-size: 20px; font-weight: 700; text-align: center; appearance: textfield; }
 .stepper input::-webkit-inner-spin-button { appearance: none; }
+.set-ticks { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.set-ticks .small { margin-inline-end: auto; }
+.set-tick { width: 44px; height: 44px; border: 1.5px solid var(--teal); border-radius: 50%; background: transparent; color: var(--teal); font: inherit; font-weight: 700; }
+.set-tick[aria-pressed="true"] { background: var(--teal); color: #fff; }
+.rest { display: flex; align-items: center; gap: 8px; padding: 6px 14px; border-radius: 18px; background: var(--mint); color: #0A4B4D; }
+.rest[hidden] { display: none; }
+.rest strong { margin-inline-end: auto; font-size: 22px; font-variant-numeric: tabular-nums; }
+.rest .pill { min-height: 40px; }
 @media (max-width: 370px) { .two:has(.stepper) { grid-template-columns: minmax(0, 1fr); } }
 .exercise-image { width: 72px; height: 72px; object-fit: contain; border-radius: 18px; background: #FDF4E9; flex: none; }
 .exercise-picture { display: block; width: 100%; max-width: 150px; height: auto; aspect-ratio: 1; margin: 0 auto; border-radius: 22px; background: #FDF4E9; }
