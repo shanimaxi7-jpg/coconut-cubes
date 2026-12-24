@@ -9,7 +9,7 @@ import { eatDish, leftText } from './kitchen.js';
 
 const PAGE = 3;
 
-export async function openSuggestions({ day, left, ready, onSaved }) {
+export async function openSuggestions({ day, left, coffee = 0, ready, onSaved }) {
   const body = h('div', { class: 'stack' }, h('p', { role: 'status' }, 'רגע, בודק מה יש...'));
   const dialog = openSheet('רעיונות לארוחה', body);
 
@@ -35,7 +35,7 @@ export async function openSuggestions({ day, left, ready, onSaved }) {
 
   try {
     const shop = await readyKitchen();
-    const { fits, home, ideas } = suggestNow({ day, left, ready, shop, history: state.history, meals: state.meals, kitchen: state.profile.kitchen });
+    const { fits, home, ideas } = suggestNow({ day, left: left - coffee, ready, shop, history: state.history, meals: state.meals, kitchen: state.profile.kitchen });
     const first = { home: 0, ideas: 0 };
 
     const reason = ({ onMenu, isReady, missing }) => [
@@ -86,7 +86,7 @@ export async function openSuggestions({ day, left, ready, onSaved }) {
     ];
     const showList = () => (fits
       ? redraw(body,
-        h('p', {}, `נשארו לך ${left.toLocaleString('he-IL')} קלוריות להיום.`),
+        h('p', {}, `נשארו לך ${left.toLocaleString('he-IL')} קלוריות להיום${coffee ? `, מתוכן ${coffee} שמורות לקפה` : ''}.`),
         group('home', 'ממה שיש לך ומהתפריט', home, 'עוד ממה שיש לי', 'עוד לא רשום בבית מספיק לארוחה שמתאימה עכשיו.'),
         group('ideas', 'רעיונות נוספים', ideas, 'רעיונות אחרים', 'אין כרגע רעיון נוסף שמתאים לקלוריות שנשארו.'))
       : redraw(body,

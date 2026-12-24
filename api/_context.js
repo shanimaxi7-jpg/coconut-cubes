@@ -1,5 +1,5 @@
 // Describes the day to the model. All the numbers are calculated here and not by the model.
-import { DAY_NAMES, SLOTS, activitiesOn, addDays, dayTotals, eatenEntries, hasFood, isReplaced, isSkipped, menuForDate, slotName, sumItems, timeText, weekday } from '../js/calc.js';
+import { DAY_NAMES, SLOTS, activitiesOn, addDays, coffeeRoom, dayTotals, eatenEntries, hasFood, isReplaced, isSkipped, menuForDate, slotName, sumItems, timeText, weekday } from '../js/calc.js';
 
 export const caloriesLeft = ({ profile, day }) => Math.round(profile.calorie_target - dayTotals(day.food_log).calories);
 
@@ -25,6 +25,7 @@ export function describeDay(data, exercises) {
   return [
     `היום: ${now}, יום ${DAY_NAMES[weekday(now)]}, השעה ${new Date().toLocaleTimeString('he-IL', { timeZone: 'Asia/Jerusalem', hour: '2-digit', minute: '2-digit' })}.`,
     `יעד קלוריות: ${profile.calorie_target}. נאכל: ${Math.round(totals.calories)}. ${left >= 0 ? `נשארו: ${left}` : `חריגה של: ${-left}`}.`,
+    coffeeRoom(profile.drinks, day.food_log) > 0 && `מתוך מה שנשאר, ${coffeeRoom(profile.drinks, day.food_log)} קלוריות שמורות לכוסות הקפה שלה היום. בהצעה לארוחה משאירים להן מקום.`,
     `יעד חלבון: ${profile.protein_target} גרם. נאכל: ${Math.round(totals.protein)} גרם.`,
     average !== null && `ממוצע קלוריות בימים האחרונים שתועדו: ${average}.`,
     `מה נאכל היום: ${eatenEntries(day.food_log).filter((entry) => entry.items.length).map(describeEntry).join('; ') || 'עוד לא תועד אוכל'}.`,

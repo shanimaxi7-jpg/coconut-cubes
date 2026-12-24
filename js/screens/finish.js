@@ -1,10 +1,10 @@
 // The end of the day: confetti for a day that met the calories and the workout
-import { addDays, dayResult, today } from '../calc.js';
+import { addDays, coffeeRoom, dayResult, today } from '../calc.js';
 import { confetti } from '../confetti.js';
 import { getDay, state, updateDay } from '../data.js';
 import { busy, h, saveFailed, toast } from '../ui.js';
 
-const resultOf = (day) => dayResult(day, state.profile.calorie_target, state.profile.workout_plan);
+const resultOf = (day) => dayResult(day, state.profile.calorie_target, state.profile.workout_plan, coffeeRoom(state.profile.drinks, day.food_log));
 
 const celebrate = (date) => updateDay(date, (day) => { day.celebrated_at ??= new Date().toISOString(); });
 

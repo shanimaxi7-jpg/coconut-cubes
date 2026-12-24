@@ -1,11 +1,13 @@
 // The chat. The messages are saved with the day. A change enters the plan only after "אישור".
 import { DAY_NAMES, SLOTS, addEntry, shortDate, sumItems, today, weekday } from '../calc.js';
-import { addMeal, getDay, photoUrl, removeFile, setMeal, setWorkout, updateDay, uploadPhoto, uploadVoice } from '../data.js';
+import { addMeal, getDay, photoUrl, removeFile, setMeal, setWorkout, state, updateDay, uploadPhoto, uploadVoice } from '../data.js';
 import { askAi, shrinkPhoto } from '../ai.js';
 import { nutrition, recipe } from '../meal-view.js';
 import { MAX_SECONDS, canRecord, startRecording } from '../voice.js';
 import { busy, h, icon, iconButton, saveFailed, screenHead, toast } from '../ui.js';
+import { boxText, hasBox, linkClear } from '../from-fridge.js';
 import { exerciseNumbers } from './exercise.js';
+import { takeBoxes } from './log.js';
 
 const slotName = (id) => SLOTS.find((slot) => slot.id === id).name;
 const dayTitle = (date) => (date === today() ? 'היום' : `יום ${DAY_NAMES[weekday(date)]}, ${shortDate(date)}`);
@@ -75,6 +77,7 @@ export async function renderChat() {
       return [h('h3', {}, `רישום ל${slotName(slot)}, היום`),
         h('ul', { class: 'list' }, items.map((item) => h('li', {}, `${[item.name, item.amount].filter(Boolean).join(', ')}: ${nutrition(item)}`))),
         h('p', {}, `סך הכול: ${nutrition(sumItems(items))} `, h('span', { class: 'tag' }, 'הערכה')),
+        hasBox(linkClear(items, state.profile.kitchen)) && h('p', { class: 'small' }, `יירד מהמקרר: ${linkClear(items, state.profile.kitchen).filter(({ box }) => box).map(({ box }) => boxText(box)).join(', ')}.`),
         h('p', { class: 'small' }, `הרישום יבוא במקום ההצעה שבתפריט ל${slotName(slot)}.`)];
     }
     return [h('h3', {}, `${workout.title}, ${dayTitle(day)}`),
@@ -87,12 +90,17 @@ export async function renderChat() {
     if (change.date < today()) throw new Error('The day of this change is over');
     if (change.kind === 'meal') return setMeal(change.date, change.slot, await addMeal(change.slot, change.meal));
     if (change.kind === 'workout') return setWorkout(change.date, change.workout);
-    return updateDay(change.date, (day) => {
-      if (day.food_log.some((entry) => entry.id === id)) return;
+    const items = linkClear(change.items, state.profile.kitchen);
+    let isNew = false;
+    await updateDay(change.date, (day) => {
+      isNew = !day.food_log.some((entry) => entry.id === id);
+      if (!isNew) return;
       day.food_log = addEntry(day.food_log, {
-        id, slot: change.slot, items: change.items, source: 'text', place: 'home', estimated: true, photo_path: null, time: new Date().toISOString(),
+        id, slot: change.slot, items, source: 'text', place: 'home', estimated: true, photo_path: null, time: new Date().toISOString(),
       });
     });
+    if (isNew && hasBox(items)) await takeBoxes([], items);
+    return undefined;
   }
 
   // The message is saved before the question is sent, so it is never lost

@@ -1,4 +1,4 @@
-import { DAY_NAMES, DRINK, SLOTS, addDays, dayTotals, eatenEntries, findReplacements, isForTomorrow, isReadyFrom, isSkipped, planDays, shortDate, sumItems, today, weekStart, weekday } from '../calc.js';
+import { DAY_NAMES, DRINK, SLOTS, addDays, coffeeReserve, dayTotals, eatenEntries, findReplacements, isForTomorrow, isReadyFrom, isSkipped, planDays, shortDate, sumItems, today, weekStart, weekday } from '../calc.js';
 import { addMeal, getDay, readyKitchen, setMeal, state, stockNow } from '../data.js';
 import { freshness } from '../kitchen.js';
 import { askAi } from '../ai.js';
@@ -33,7 +33,7 @@ export async function cookingOn(date) {
 export const isReady = (cooking) => SLOTS.map(({ id }) => id).filter((id) => cooking(id) === READY);
 export const planToday = async ({ day, cooking }) => planDay({
   day, shop: await readyKitchen({ fresh: false }), meals: state.meals, kitchen: state.profile.kitchen, history: state.history,
-  target: state.profile.calorie_target, ready: isReady(cooking),
+  target: state.profile.calorie_target, coffee: state.profile.drinks, ready: isReady(cooking),
 });
 export const optionName = (option) => (option.type === 'none' ? 'אפשר לוותר היום' : (option.item ?? option.meal ?? option).name);
 export const optionPicture = (option) => (option.type === 'none' ? null : option.item ? boxPicture(option.item) : mealPicture(optionName(option)));
@@ -104,7 +104,7 @@ function dayRow(day, now, plan, open) {
   const main = planned[left.findIndex(({ id }) => id === 'lunch')] ?? planned[0];
   const isLogged = eaten.length > 0;
   let name = main ? optionName(main) : 'אין תפריט ליום הזה';
-  let note = main && `${Math.round(sumItems(planned).calories).toLocaleString('he-IL')} קל׳ בתפריט`;
+  let note = main && `${Math.round(sumItems(planned).calories).toLocaleString('he-IL')} קל׳ בתפריט${coffeeReserve(state.profile.drinks) ? ' + קפה' : ''}`;
   if (isPast || isLogged) name = isLogged ? eaten.map((item) => item.name).join(', ') : 'לא נרשם אוכל';
   if (isPast) note = isLogged && `אכלתי ${Math.round(totals.calories).toLocaleString('he-IL')} קל׳ · ${Math.round(totals.protein)} ג׳ חלבון`;
   else if (isLogged) note = `אכלתי ${Math.round(totals.calories).toLocaleString('he-IL')} קל׳${left.length ? ` · נשאר: ${left.map((slot) => slot.name).join(', ')}` : ''}`;
@@ -162,12 +162,13 @@ function mealCard(day, slot, option, cooking, draw) {
 
 // Also used in "My day", without the filters, because they are not shown there.
 // ideas: what openSuggestions needs, and then it is offered at the end of the list
-export function swapButton(date, slot, meal, chosenFilters, draw, ideas = null) {
+// suits: leaves out meals that do not fit for another reason
+export function swapButton(date, slot, meal, chosenFilters, draw, ideas = null, suits = () => true) {
   const button = h('button', { type: 'button', class: 'action', 'aria-label': `להחליף, ${slot.name}`, onClick: () => busy(button, async () => {
     try {
       const week = Array.from({ length: 7 }, (_, index) => addDays(weekStart(date), index));
       const menus = await Promise.all(week.map((other) => getDay(other)));
-      const options = findReplacements(state.meals, meal, slot.id, chosenFilters, menus.map(({ menu }) => menu[slot.id]?.id));
+      const options = findReplacements(state.meals, meal, slot.id, chosenFilters, menus.map(({ menu }) => menu[slot.id]?.id)).filter(suits);
       if (options.length || ideas) chooseMeal(date, slot, options, draw, ideas);
       else toast(chosenFilters.length ? 'אין ארוחה דומה שמתאימה למסננים. אפשר לבטל מסנן ולנסות שוב.' : 'אין כרגע ארוחה אחרת עם קלוריות דומות.', true);
     } catch (error) {

@@ -1,6 +1,8 @@
 // The panel for logging food: writing, photo, estimate card, correction and manual entry
 import { DAY_NAMES, DRINK, EXTRA, NIGHT, SLOTS, addEntry, isLateNight, nightDays, shortDate, slotName, sumItems, timeOn, timeText, weekday } from '../calc.js';
-import { photoUrl, removeFile, state, updateDay, uploadPhoto } from '../data.js';
+import { loadShop, photoUrl, removeFile, state, updateDay, updateKitchen, uploadPhoto } from '../data.js';
+import { isDish } from '../day-plan.js';
+import { boxText, clearMatch, fridgeMatches, hasBox, moveBoxes, takeFrom } from '../from-fridge.js';
 import { askAi, shrinkPhoto } from '../ai.js';
 import { timesMore } from '../amounts.js';
 import { nutrition } from '../meal-view.js';
@@ -16,7 +18,8 @@ const PAUSE = 1200;
 
 // One food in the list. When its name or amount changes, its numbers follow by themselves: by the amount when
 // that is possible, and otherwise by a new estimate. byItself is false in an empty row of the manual entry.
-function foodRow(item, { byHand, byItself, onChange, onEstimate, onRemove }) {
+// boxes: gives the dishes in the fridge that it can come from. isNew: a clear match is chosen by itself.
+function foodRow(item, { byHand, byItself, boxes, isNew, onChange, onEstimate, onRemove }) {
   const name = h('input', { type: 'text', maxlength: '120', required: true });
   name.value = item.name;
   const amount = h('input', { type: 'text', maxlength: '60' });
@@ -33,8 +36,22 @@ function foodRow(item, { byHand, byItself, onChange, onEstimate, onRemove }) {
 
   const read = () => ({
     name: name.value.trim(), amount: amount.value.trim(), calories: Math.round(readNumber(calories) || 0), protein: Math.round(readNumber(protein) || 0),
-    ...(typed && { typed: true }), ...usesNow(),
+    ...(typed && { typed: true }), ...usesNow(), ...(chosenBox() && { box: takeFrom(chosenBox(), amount.value) }),
   });
+
+  // The dish in the fridge that this food came from. One tap changes it.
+  const boxArea = h('div', { class: 'pills' });
+  let isPicked = !isNew;
+  let boxId = isNew ? clearMatch(boxes(), item.name)?.id ?? null : item.box?.id ?? null;
+  const chosenBox = () => boxes().find(({ id }) => id === boxId) ?? null;
+  const drawBoxes = () => redraw(boxArea, fridgeMatches(boxes(), name.value.trim()).slice(0, 3).map(({ item: box }) => {
+    const isOn = box.id === boxId;
+    const text = boxText(takeFrom(box, amount.value), box);
+    const title = `${isOn ? '✓ ' : ''}מהמקרר: ${text}${isOn ? '' : '?'}`;
+    return h('button', { type: 'button', class: 'pill', 'aria-pressed': String(isOn), 'aria-label': `מהמקרר: ${box.name}`, onClick: () => { isPicked = true; boxId = isOn ? null : box.id; drawBoxes(); } }, title);
+  }));
+  name.addEventListener('input', () => { if (!isPicked) boxId = clearMatch(boxes(), name.value.trim())?.id ?? null; });
+  for (const input of [name, amount]) input.addEventListener('input', () => drawBoxes());
   // What the food took from the groceries at home. It follows the amount, and another food has none of its own.
   const usesNow = () => {
     const times = name.value.trim() !== base.name || !base.uses ? null : amount.value.trim() === base.amount ? 1 : timesMore(base.amount, amount.value.trim());
@@ -162,14 +179,45 @@ function foodRow(item, { byHand, byItself, onChange, onEstimate, onRemove }) {
   const view = h('fieldset', { class: 'item' }, h('legend', { class: 'sr-only' }, 'מאכל'),
     h('div', { class: 'item-head' }, field('מאכל', name), iconButton('trash', 'הסרת המאכל', () => { cancel(); view.remove(); onRemove(); })),
     h('div', { class: 'three' }, field('כמות', amount), field('קלוריות', calories), field('חלבון (ג׳)', protein)),
-    note, again);
+    boxArea, note, again);
   view.addEventListener('focusout', (event) => {
     if (view.contains(event.relatedTarget)) return;
     if (isStale) start();
     else if (isFillingIn(read())) base = { ...base, name: name.value.trim(), amount: amount.value.trim() };
   });
   say();
-  return { view, read, refresh };
+  drawBoxes();
+  return { view, read, refresh, drawBoxes };
+}
+
+// The dishes of a meal leave the fridge when it is saved, and come back when it is corrected or deleted
+export async function takeBoxes(before, after) {
+  try {
+    const shop = await loadShop();
+    await updateKitchen((kitchen) => moveBoxes(kitchen, before, after));
+    const old = new Set(before.map(({ box }) => box?.id));
+    const open = after.map(({ box }) => box).find((box) => box?.taken === 0 && !old.has(box.id));
+    const item = open && state.profile.kitchen.items.find(({ id }) => id === open.id);
+    if (item && isDish(shop, item)) askIfLeft(item);
+  } catch (error) {
+    console.error(error);
+    saveFailed('המקרר');
+  }
+}
+
+// Without a count of the portions only Shani knows if something is left
+export function askIfLeft(item) {
+  const button = h('button', { type: 'button', class: 'btn second', onClick: () => busy(button, async () => {
+    try {
+      await updateKitchen((kitchen) => { kitchen.items = kitchen.items.filter(({ id }) => id !== item.id); });
+      dialog.close();
+    } catch (error) {
+      console.error(error);
+      saveFailed();
+    }
+  }) }, 'נגמר');
+  const dialog = openSheet(`נשאר עוד ${item.name}?`, h('div', { class: 'two' },
+    h('button', { type: 'button', class: 'btn', onClick: () => dialog.close() }, 'נשאר'), button));
 }
 
 export function openLog({ date, slot, entry = null, file = null, replaces = false, onSaved }) {
@@ -291,6 +339,10 @@ export function openLog({ date, slot, entry = null, file = null, replaces = fals
   // back: what "previous" does, when there is a step to go back to
   function showItems(items, back = null) {
     const rows = [];
+    // What this meal already took from the fridge can be chosen again
+    const kitchen = structuredClone(state.profile.kitchen);
+    if (entry) moveBoxes(kitchen, entry.items, []);
+    const boxes = () => (draft.place === 'home' && slot !== DRINK.id && !entry?.box ? kitchen.items : []);
     const list = h('div', { class: 'stack' });
     const total = h('p', { class: 'total', 'aria-live': 'polite' });
     const updateTotal = () => {
@@ -298,7 +350,7 @@ export function openLog({ date, slot, entry = null, file = null, replaces = fals
       total.textContent = `סך הכול: ${Math.round(sum.calories)} קלוריות, ${Math.round(sum.protein)} גרם חלבון`;
     };
     const addRow = (item) => {
-      const row = foodRow(item, { byHand: Boolean(item.typed) || (!draft.estimated && item.calories !== null), byItself: draft.estimated || item.calories !== null, onChange: updateTotal, onEstimate: () => { draft.estimated = true; }, onRemove: () => {
+      const row = foodRow(item, { byHand: Boolean(item.typed) || (!draft.estimated && item.calories !== null), byItself: draft.estimated || item.calories !== null, boxes, isNew: !entry || !entry.items.includes(item), onChange: updateTotal, onEstimate: () => { draft.estimated = true; }, onRemove: () => {
         rows.splice(rows.indexOf(row), 1);
         updateTotal();
       } });
@@ -310,7 +362,7 @@ export function openLog({ date, slot, entry = null, file = null, replaces = fals
 
     const place = h('div', { class: 'pills', role: 'group', 'aria-label': 'איפה אכלת' });
     const drawPlace = () => place.replaceChildren(...[['home', 'בבית'], ['out', 'בחוץ']].map(([id, name]) =>
-      h('button', { type: 'button', class: 'pill', 'aria-pressed': String(draft.place === id), onClick: () => { draft.place = id; drawPlace(); } }, draft.place === id ? `✓ ${name}` : name)));
+      h('button', { type: 'button', class: 'pill', 'aria-pressed': String(draft.place === id), onClick: () => { draft.place = id; drawPlace(); for (const row of rows) row.drawBoxes(); } }, draft.place === id ? `✓ ${name}` : name)));
     drawPlace();
 
     const shownTime = timeText(entry?.time ?? new Date());
@@ -349,10 +401,12 @@ export function openLog({ date, slot, entry = null, file = null, replaces = fals
           draft.saved = true;
           dialog.close();
           toast(`נשמר${day === date ? '' : ` ליום ${DAY_NAMES[weekday(day)]}`} ✓ ${Math.round(sumItems(fields.items).calories)} קלוריות`);
+          if (hasBox(entry?.items ?? []) || hasBox(fields.items)) await takeBoxes(entry?.items ?? [], fields.items);
           onSaved();
         } catch (error) {
           console.error(error);
-          saveFailed('הארוחה');
+          if (draft.saved) onSaved();
+          else saveFailed('הארוחה');
         }
       });
     };

@@ -4,13 +4,13 @@ import { askAi } from '../ai.js';
 import { nutrition } from '../meal-view.js';
 import { comingMenus, eatPortion, loadShop, readyKitchen, state, stockNow, updateKitchen } from '../data.js';
 import { PLACES, byGroup, groceryName, groupOf, placeOf, productIn, productNamed, removeGrocery, setPlace, setToBuy } from '../groceries.js';
-import { gramsIn, gramsText, leftText as stockText, putAtHome, rememberCooked } from '../stock.js';
+import { gramsIn, gramsText, gramsWritten, shopGrams, leftText as stockText, putAtHome, rememberCooked } from '../stock.js';
 import { dishNumbers, isFood } from '../day-plan.js';
 import { boxPicture } from '../food-pictures.js';
 import { KINDS, STATES, edible, freshness, goodUntil, isFrozen, moveTo, shelf, suggestedKeep } from '../kitchen.js';
 import { busy, field, h, icon, numberInput, openSheet, readNumber, redraw, saveFailed, screenHead, toast } from '../ui.js';
 import { foodTabs } from './food-tabs.js';
-import { usesOfAll } from './log.js';
+import { askIfLeft, usesOfAll } from './log.js';
 import { fridgePicture, kitchenPages, pantryPicture, pantryShelves } from './shelves.js';
 
 const PAGES = ['kitchen', 'pantry'];
@@ -211,15 +211,6 @@ export async function eatDish(date, slot, item) {
   return true;
 }
 
-// Without a count of the portions only Shani knows if something is left
-function askIfLeft(item) {
-  const button = h('button', { type: 'button', class: 'btn second', onClick: () => busy(button, async () => {
-    if (await saveChange((kitchen) => { kitchen.items = kitchen.items.filter(({ id }) => id !== item.id); })) dialog.close();
-  }) }, 'נגמר');
-  const dialog = openSheet(`נשאר עוד ${item.name}?`, h('div', { class: 'two' },
-    h('button', { type: 'button', class: 'btn', onClick: () => dialog.close() }, 'נשאר'), button));
-}
-
 // Opened from a meal in "My day"
 export async function openPortions(date, slot, onSaved) {
   const shop = await loadShop();
@@ -409,7 +400,7 @@ function openForm(item, change, message = null, openOther = null) {
 function readGrocery(shop, text) {
   const found = productIn(shop, text);
   const grams = found && gramsIn(text, found);
-  if (grams) return { name: found.name, grams };
+  if (grams) return { name: found.name, grams: gramsWritten(text) ? shopGrams(found, grams) : grams };
   const name = groceryName(shop, text);
   return { name, grams: productNamed(shop, name)?.pack ?? null };
 }
@@ -433,7 +424,7 @@ function openGrocery(shop, change) {
 }
 
 // Where it came from, so nothing on the shelves is a riddle
-const SOURCES = { list: 'סימנת וי ברשימת הקניות', hand: 'הוספת בעצמך', fixed: 'עדכנת כמות', before: 'סימנת וי או הוספת בעצמך' };
+const SOURCES = { list: 'סימנת וי ברשימת הקניות', hand: 'הוספת בעצמך', fixed: 'עדכנת כמות', before: 'סימנת וי או הוספת בעצמך', photo: 'מקבלה או מתמונה ששלחת' };
 
 const dateText = (time) => (time === '9999' ? 'להיום' : shortDate(isoDay(new Date(time))));
 

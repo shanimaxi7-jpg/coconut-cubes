@@ -1,17 +1,20 @@
 // The shopping list: what the menu of the coming seven days needs, and what was added by hand
+import { DAY_NAMES, SLOTS, addDays, shortDate, today, weekday } from '../calc.js';
 import { comingMenus, readyKitchen, state, stockNow, updateKitchen } from '../data.js';
-import { byGroup, groceryBefore, groceryName, removeGrocery, restoreGrocery, setToBuy, shoppingList } from '../groceries.js';
+import { buyAgain, byGroup, dontBuy, groceryBefore, groceryName, mealsWith, needs, restoreGrocery, setToBuy, shoppingList } from '../groceries.js';
 import { leftText, purchase, putAtHome } from '../stock.js';
-import { busy, checkbox, h, iconButton, redraw, saveFailed, screenHead } from '../ui.js';
+import { busy, checkbox, h, iconButton, openLive, redraw, row as line, saveFailed, screenHead } from '../ui.js';
 import { foodTabs } from './food-tabs.js';
 import { openHomeList, openStock } from './kitchen.js';
+import { swapButton } from './menu.js';
 
 export async function renderShopping() {
   const body = h('div', { class: 'stack' });
-  const [shop, { menus, ready }] = await Promise.all([readyKitchen(), comingMenus()]);
+  let [shop, { menus, ready }] = await Promise.all([readyKitchen(), comingMenus()]);
   const atHome = (name) => stockNow(ready).find((row) => row.name === name);
   // What was ticked in this visit stays in its place, so the next line does not jump under the finger
   const bought = new Map();
+  const taken = new Map();
 
   const change = async (mutate) => {
     try {
@@ -37,6 +40,38 @@ export async function renderShopping() {
     if (!await change((kitchen) => restoreGrocery(kitchen, before))) { bought.set(line.name, { line, before }); draw(); }
   };
 
+  // Not buying it: the line stays in its place in this visit, and later it is in the list at the bottom
+  const takeOff = async (item) => {
+    const before = groceryBefore(state.profile.kitchen, item.name);
+    taken.set(item.name, { line: item, before });
+    if (!await change((kitchen) => dontBuy(kitchen, item.name))) { taken.delete(item.name); draw(); }
+  };
+  const bringBack = async (name) => {
+    const { before } = taken.get(name) ?? {};
+    if (await change((kitchen) => (before ? restoreGrocery(kitchen, before) : buyAgain(kitchen, name)))) { taken.delete(name); draw(); }
+  };
+
+  // The meals that need something that is not going to be bought, each with a way to choose another one
+  const openMeals = (name) => {
+    let refresh = () => {};
+    const reload = async () => { ({ menus, ready } = await comingMenus()); draw(); refresh(); };
+    refresh = openLive(`בלי ${name}`, () => {
+      const rows = mealsWith(menus, state.meals, shop, name);
+      if (!rows.length) return [h('p', {}, `אין עכשיו ארוחה בתפריט שצריכה ${name}.`)];
+      return [h('p', { class: 'small' }, `הארוחות האלה צריכות ${name}. אפשר להחליף אותן בארוחה אחרת, או להשאיר.`),
+        h('div', { class: 'lines' }, rows.map(({ index, slot: id, meal }) => {
+          const date = addDays(today(), index);
+          const slot = SLOTS.find((other) => other.id === id);
+          return line({ name: meal.name, note: `יום ${DAY_NAMES[weekday(date)]}, ${shortDate(date)} · ${slot.name}` },
+            swapButton(date, slot, meal, [], reload, null, (other) => !needs(other, shop, name)));
+        }))];
+    });
+  };
+  const offButtons = (name) => [
+    mealsWith(menus, state.meals, shop, name).length > 0 && h('button', { type: 'button', class: 'pill', 'aria-label': `להחליף ארוחות שצריכות ${name}`, onClick: () => openMeals(name) }, 'להחליף ארוחה'),
+    h('button', { type: 'button', class: 'pill', 'aria-label': `להחזיר לרשימה: ${name}`, onClick: () => bringBack(name) }, 'להחזיר'),
+  ];
+
   const input = h('input', { type: 'text', required: true, maxlength: '60', 'aria-label': 'להוסיף לרשימה', placeholder: 'לבדוק אם יש, או להוסיף' });
   const addButton = h('button', { type: 'submit', class: 'btn' }, 'הוספה');
   const form = h('form', { class: 'add-line', onSubmit: (event) => {
@@ -56,26 +91,33 @@ export async function renderShopping() {
   input.addEventListener('input', look);
 
   const row = (line) => {
+    if (taken.has(line.name)) return h('li', { class: 'taken' }, h('span', { class: 'grow' }, h('s', {}, line.name)), offButtons(line.name));
     const done = bought.get(line.name);
     const { text: amount } = purchase(shop, line);
     const text = amount ? `${line.name}: ${amount}` : line.name;
     const box = checkbox(`קניתי: ${text}`, Boolean(done), () => { box.disabled = true; if (done) undo(done); else buy(line); });
     return h('li', { class: done ? 'bought' : '' }, h('label', { class: 'shop' }, box, h('span', {}, text)),
       done && iconButton('write', `כמות אחרת: ${line.name}`, () => openStock(shop, change, line.name)),
-      !done && line.byHand && iconButton('trash', `מחיקה: ${line.name}`, () => change((kitchen) => removeGrocery(kitchen, line.name))));
+      !done && iconButton('close', `לא לקנות: ${line.name}`, () => takeOff(line)));
   };
   const list = h('div', { class: 'stack' });
   const draw = () => {
-    const { lines, leftOut } = shoppingList(menus, state.meals, shop, state.profile.kitchen, stockNow(ready));
+    const { lines, leftOut, off } = shoppingList(menus, state.meals, shop, state.profile.kitchen, stockNow(ready));
     // A line that was ticked by mistake is where it was
-    const shown = [...lines.filter(({ name }) => !bought.has(name)), ...[...bought.values()].map(({ line }) => line)];
+    for (const name of taken.keys()) if (!off.includes(name)) taken.delete(name);
+    const kept = new Map([...bought, ...taken]);
+    const shown = [...lines.filter(({ name }) => !kept.has(name)), ...[...kept.values()].map((item) => item.line)];
     const home = leftOut.filter((name) => !bought.has(name));
+    const isOpen = list.querySelector('.off-list')?.open ?? false;
+    const others = off.filter((name) => !taken.has(name));
     redraw(list,
       shown.length
         ? h('section', { class: 'card shop-groups' }, byGroup(shown, shop).map((group) => h('div', {}, h('h3', {}, group.name), h('ul', { class: 'shop-list' }, group.lines.map(row)))))
         : h('p', {}, 'אין כרגע מה לקנות.'),
+      others.length > 0 && h('details', { class: 'card off-list', open: isOpen }, h('summary', {}, `החלטתי לא לקנות (${others.length})`),
+        h('ul', { class: 'shop-list' }, others.map((name) => h('li', { class: 'taken' }, h('span', { class: 'grow' }, name), offButtons(name))))),
       h('details', { class: 'card' }, h('summary', {}, 'איך הרשימה נבנית'),
-        h('p', { class: 'small' }, 'מה שהתפריט צריך לשבעת הימים הקרובים, פחות מה שנשאר בבית, ומה שהוספת. כל יום נכנס לרשימה יום חדש. מה שסומן נכנס למלאי, ומה שבישלת או אכלת יורד ממנו.'),
+        h('p', { class: 'small' }, 'מה שהתפריט צריך לשבעת הימים הקרובים, פחות מה שנשאר בבית, ומה שהוספת. כל יום נכנס לרשימה יום חדש. מה שסומן נכנס למלאי, ומה שבישלת או אכלת יורד ממנו. ✕ מוריד מוצר מהרשימה בלי לקנות, והוא לא חוזר עד שמחזירים אותו.'),
         home.length > 0 && h('p', { class: 'small' }, `לא ברשימה, כי יש בבית: ${home.sort((a, b) => a.localeCompare(b, 'he')).join(', ')}`)));
   };
   const homeButton = h('button', { type: 'button', class: 'btn second', onClick: () => openHomeList(shop, change) }, 'מה כבר יש בבית?');

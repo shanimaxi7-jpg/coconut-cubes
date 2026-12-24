@@ -4,7 +4,7 @@ import { DAYS } from './groceries.js';
 import { isOldKitchen, stockAt, upgradeKitchen } from './stock.js';
 import { returnPortion, takePortion } from './kitchen.js';
 import { hold } from './update.js';
-import { SLOTS, addDays, addEntry, didSomething, goalReachedOn, isCookedAlready, isReplaced, menuForDate, planWeeks, today, weekStart, weekday, workoutForDate, workoutOfPlan } from './calc.js';
+import { SLOTS, addDays, addEntry, coffeeReserve, didSomething, goalReachedOn, isCookedAlready, isReplaced, menuForDate, planWeeks, today, weekStart, weekday, workoutForDate, workoutOfPlan } from './calc.js';
 
 export const state = { userId: null, profile: null, meals: [], history: [], exercises: {}, loaded: false };
 
@@ -120,7 +120,7 @@ export function ensureWeeks() {
 
 async function buildMissingWeeks() {
   const { profile, meals } = state;
-  const targets = { calories: profile.calorie_target, protein: profile.protein_target };
+  const targets = { calories: profile.calorie_target - coffeeReserve(profile.drinks), protein: profile.protein_target };
   const plan = planWeeks(profile.menu_plan, meals, targets, today());
   if (Object.keys(plan).sort().join() === Object.keys(profile.menu_plan).sort().join()) return;
   await saveProfile({ menu_plan: plan });

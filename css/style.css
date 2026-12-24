@@ -189,6 +189,10 @@ input::placeholder, textarea::placeholder { color: #6B726F; opacity: 1; }
 .logged, .exercise { border-top: 1px solid var(--line); }
 .logged:first-child { border-top: 0; }
 .meal-row, .logged, .exercise { display: flex; align-items: center; gap: 10px; }
+.logged { flex-wrap: wrap; }
+.logged .meal-name { flex: 1; }
+.from-fridge { order: 9; flex-basis: 100%; min-height: 32px; padding: 0 0 6px; font-size: .875rem; text-align: start; }
+.taken .pill, .item .pill { min-height: 34px; padding: 2px 12px; font-size: .875rem; }
 .meal-picture { flex: none; width: 72px; height: 54px; object-fit: contain; }
 .small-picture { flex: none; width: 42px; height: 38px; object-fit: contain; }
 .meal-name { flex: 1; min-width: 0; min-height: 44px; display: grid; align-content: center; gap: 1px; padding: 5px 0; border: 0; border-radius: 8px; background: none; line-height: 1.35; text-align: start; overflow-wrap: anywhere; }
@@ -278,11 +282,14 @@ summary { min-height: 28px; cursor: pointer; font-size: 15px; font-weight: 600; 
 .shop-list li { display: flex; align-items: center; min-width: 0; }
 .shop-list .check { width: 24px; height: 24px; border-radius: 8px; }
 .shop-list .check:checked::after { height: 11px; }
-.shop-list .icon-btn { width: 34px; }
+.shop-list .icon-btn { flex: none; width: 28px; min-width: 28px; margin-inline-end: -6px; }
+.shop-list .icon-btn svg { width: 16px; height: 16px; opacity: .65; }
 .add-line { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 8px; }
 .home-list { margin: 0; padding: 0; list-style: none; }
 .home-list button { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; width: 100%; min-height: 40px; padding: 4px 0; border: 0; border-bottom: 1px solid var(--line, rgb(122 86 45 / 14%)); background: none; color: inherit; font: inherit; text-align: start; }
 .home-list small { flex: none; }
+.shop-list .taken { grid-column: 1 / -1; flex-wrap: wrap; gap: 6px; min-height: 40px; }
+.taken s { opacity: .7; }
 .bought .shop span { text-decoration: line-through; opacity: .7; }
 
 /* ---- Workouts and progress ---- */

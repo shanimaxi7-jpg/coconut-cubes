@@ -83,11 +83,24 @@ export function setPlace(kitchen, name, place) {
 
 // kitchen.home: what is at home, in grams. The rules are in stock.js.
 // kitchen.to_buy: names that were added by hand.
+// kitchen.not_buying: names that were taken off the list without buying them, also when the menu needs them.
+// A name leaves it when it is brought back, added by hand, or enters the home.
 
 const without = (rows, name) => rows.filter((row) => row.name !== name);
+const notBuying = (kitchen) => kitchen.not_buying ?? [];
+
+export function buyAgain(kitchen, name) {
+  if (notBuying(kitchen).includes(name)) kitchen.not_buying = kitchen.not_buying.filter((other) => other !== name);
+}
+
+export function dontBuy(kitchen, name) {
+  kitchen.to_buy = kitchen.to_buy.filter((other) => other !== name);
+  kitchen.not_buying = [...notBuying(kitchen).filter((other) => other !== name), name];
+}
 
 export function setToBuy(kitchen, name) {
   kitchen.to_buy = [...kitchen.to_buy.filter((other) => other !== name), name];
+  buyAgain(kitchen, name);
   kitchen.home = without(kitchen.home, name);
 }
 
@@ -97,10 +110,12 @@ export function removeGrocery(kitchen, name) {
 }
 
 // For taking back one step: how one grocery was before it
-export const groceryBefore = (kitchen, name) => ({ name, row: kitchen.home.find((row) => row.name === name), toBuy: kitchen.to_buy.includes(name) });
+export const groceryBefore = (kitchen, name) => ({ name, row: kitchen.home.find((row) => row.name === name), toBuy: kitchen.to_buy.includes(name), isOff: notBuying(kitchen).includes(name) });
 
-export function restoreGrocery(kitchen, { name, row, toBuy }) {
+export function restoreGrocery(kitchen, { name, row, toBuy, isOff }) {
   removeGrocery(kitchen, name);
+  if (isOff) dontBuy(kitchen, name);
+  else buyAgain(kitchen, name);
   if (row) kitchen.home.push(row);
   if (toBuy) kitchen.to_buy.push(name);
 }
@@ -115,7 +130,8 @@ const SMALL_PART = 0.1;
 
 // menus: the menus of the coming days, from today. stock: what is left at home, from stock.js.
 // Every ingredient is one line, also when the meals use different units or wordings.
-// Returns the lines to buy, with what is still missing, and the names that are left out.
+// Returns the lines to buy, with what is still missing, the names that are left out because they are at home,
+// and the names that were taken off the list.
 export function shoppingList(menus, meals, shop, kitchen, stock) {
   const home = new Map(stock.map((row) => [row.name, row]));
   const items = new Map();
@@ -134,16 +150,25 @@ export function shoppingList(menus, meals, shop, kitchen, stock) {
 
   const lines = [];
   const leftOut = [];
+  const off = notBuying(kitchen);
   for (const [name, { product, needed, others }] of items) {
     const row = home.get(name);
     const missing = row?.left === null ? 0 : Math.max(0, needed - (row?.left ?? 0));
     const isSmall = row && (missing <= needed * SMALL_PART || missing <= (product?.piece ?? 0) * SMALL_PIECE);
     if ((row && isSmall) && !kitchen.to_buy.includes(name)) leftOut.push(name);
-    else lines.push({ name, missing: Math.round(missing || needed), others: [...others], byHand: false });
+    else if (!off.includes(name)) lines.push({ name, missing: Math.round(missing || needed), others: [...others], byHand: false });
   }
   for (const name of kitchen.to_buy) if (!items.has(name)) lines.push({ name, missing: null, others: [], byHand: true });
-  return { lines, leftOut };
+  return { lines, leftOut, off };
 }
+
+// The meals of the coming days that need a grocery: rows of { index, slot, meal }, index is the day from today
+export function mealsWith(menus, meals, shop, name) {
+  return menus.flatMap((menu, index) => Object.entries(menu)
+    .filter(([, { id }]) => needs(meals.find((meal) => meal.id === id), shop, name)).map(([slot, meal]) => ({ index, slot, meal })));
+}
+
+export const needs = (meal, shop, name) => Boolean(meal?.ingredients.some(({ item }) => ingredientName(shop, item).name === name));
 
 export function byGroup(lines, shop) {
   return groupNames(shop)

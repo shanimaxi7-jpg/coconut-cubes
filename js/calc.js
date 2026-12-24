@@ -107,6 +107,13 @@ export function addCup(foodLog, { id, name, calories, protein }) {
   return [...foodLog, withCups({ id: crypto.randomUUID(), slot: DRINK.id, drink: id, source: 'drink', place: 'home', estimated: true, free_meal: false, photo_path: null, time, items: [{ name }] }, [cup])];
 }
 
+// Room for the coffee of every day inside the target: three cups of the first drink in the list
+const COFFEE_CUPS = 3;
+export const coffeeReserve = (drinks) => Math.round((drinks?.[0]?.calories ?? 0) * COFFEE_CUPS);
+// What was already drunk comes out of it, and it is never counted on top of it
+export const coffeeRoom = (drinks, foodLog) =>
+  Math.max(0, coffeeReserve(drinks) - Math.round(dayTotals(foodLog.filter(({ slot }) => slot === DRINK.id)).calories));
+
 export function removeCup(foodLog, drinkId) {
   const entry = cupEntry(foodLog, drinkId);
   if (!entry) return foodLog;
@@ -382,7 +389,8 @@ const BELOW = 100;
 const ABOVE = 50;
 
 // missing: the names of what was planned for the day and not done, without optional things
-export function dayResult({ date, food_log: foodLog, workout, activities }, target, workoutPlan) {
+// room: calories that were kept for coffee and not drunk. They are not missing.
+export function dayResult({ date, food_log: foodLog, workout, activities }, target, workoutPlan, room = 0) {
   const calories = Math.round(dayTotals(foodLog).calories);
   const difference = calories - target;
   // The free meal is not counted, so a day with one is naturally lower
@@ -390,7 +398,7 @@ export function dayResult({ date, food_log: foodLog, workout, activities }, targ
   let food = 'met';
   if (!hasFood(foodLog)) food = 'empty';
   else if (difference > ABOVE) food = 'over';
-  else if (difference < -BELOW && !isFree) food = 'under';
+  else if (difference + room < -BELOW && !isFree) food = 'under';
   const missing = activitiesOn(workoutPlan, date).filter(({ id, optional }) => !optional && !activities?.[id]?.done).map(({ name }) => name);
   if (workout?.type && workout.type !== 'rest' && !workout.skipped && !workoutDone(workout)) missing.unshift('האימון');
   return { calories, difference, food, missing, success: food === 'met' && !missing.length };

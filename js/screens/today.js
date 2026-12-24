@@ -1,14 +1,15 @@
-import { DAY_NAMES, DRINK, EXTRA, NIGHT, SLOTS, addDays, addEntry, byTime, dayTotals, daysBetween, isLateNight, isReplaced, isSkipped, progress, shortDate, sumItems, timeOn, timeText, today, weekday, weightProgress } from '../calc.js';
+import { DAY_NAMES, DRINK, EXTRA, NIGHT, SLOTS, addDays, addEntry, byTime, coffeeRoom, dayTotals, daysBetween, isLateNight, isReplaced, isSkipped, progress, shortDate, sumItems, timeOn, timeText, today, weekday, weightProgress } from '../calc.js';
 import { currentWeight, removeFile, state, updateDay, updateKitchen } from '../data.js';
 import { nextSlot } from '../day-plan.js';
 import { mealPicture } from '../food-pictures.js';
 import { nutrition } from '../meal-view.js';
-import { bar, busy, checkbox, field, h, icon, iconButton, openLive, openSheet, redraw, ring, row, saveFailed, screenHead } from '../ui.js';
+import { bar, busy, checkbox, field, h, icon, iconButton, openLive, openSheet, redraw, ring, row, saveFailed, screenHead, toast } from '../ui.js';
 import { returnPortion, urgentItems } from '../kitchen.js';
+import { hasBox } from '../from-fridge.js';
 import { eatDish, leftText, openPortions, untilText } from './kitchen.js';
 import { drinksLine, drinksPanel } from './drinks.js';
 import { finishCard } from './finish.js';
-import { openLog } from './log.js';
+import { openLog, takeBoxes } from './log.js';
 import { cookingOn, isReady, openMeal, optionName, optionPicture, planToday, swapButton } from './menu.js';
 import { workoutLine } from './workouts.js';
 
@@ -213,7 +214,7 @@ const recipeButton = (id, name) => h('button', { type: 'button', class: 'btn tex
 // More ideas, for when none of the similar meals fits
 const ideasFor = ({ day, cooking, draw }) => ({
   day, ready: isReady(cooking),
-  left: Math.round(state.profile.calorie_target - dayTotals(day.food_log).calories), onSaved: draw,
+  left: Math.round(state.profile.calorie_target - dayTotals(day.food_log).calories), coffee: coffeeRoom(state.profile.drinks, day.food_log), onSaved: draw,
 });
 
 // ---- The short lines ----
@@ -269,6 +270,7 @@ function loggedEntry(day, entry, change, draw) {
   const remove = async () => {
     const saved = await change((next) => { next.food_log = next.food_log.filter((item) => item.id !== entry.id); });
     if (saved && entry.photo_path) removeFile(entry.photo_path);
+    if (saved && hasBox(entry.items)) { await takeBoxes(entry.items, []); await draw(); }
     if (saved && entry.box) {
       try {
         await updateKitchen((kitchen) => returnPortion(kitchen, entry.box));
@@ -279,16 +281,26 @@ function loggedEntry(day, entry, change, draw) {
       await draw();
     }
   };
+  // One tap when the food was not from the fridge after all
+  const boxNames = entry.items.filter(({ box }) => box).map(({ box }) => box.name).join(', ');
+  const unlink = async () => {
+    const bare = entry.items.map(({ box, ...item }) => item);
+    if (!await change((next) => { next.food_log.find((item) => item.id === entry.id).items = bare; })) return;
+    await takeBoxes(entry.items, bare);
+    toast(`חזר למקרר: ${boxNames}`);
+    await draw();
+  };
   const image = entry.slot !== DRINK.id && names && mealPicture(entry.items[0].name);
   return h('div', { class: 'logged' },
     image && h('img', { class: 'small-picture', src: image, alt: '' }),
     h('button', { type: 'button', class: 'meal-name', 'aria-label': `תיקון: ${names}`, onClick: () => openLog({ date: day.date, slot: entry.slot, entry, onSaved: draw }) },
       h('span', {}, names),
       h('small', {}, `${sum.calories} קלוריות · ${sum.protein} גרם חלבון · ${entry.place === 'out' ? 'בחוץ' : 'בבית'} `, entry.estimated && h('span', { class: 'tag' }, 'הערכה'))),
+    hasBox(entry.items) && h('button', { type: 'button', class: 'btn text from-fridge', 'aria-label': `ירד מהמקרר: ${boxNames}. לחזור בי`, onClick: unlink }, `ירד מהמקרר: ${boxNames} ✕`),
     timeButton(day, entry, names, change),
     iconButton('trash', `מחיקה: ${names}`, () => {
       const dialog = openSheet('למחוק את הרישום?', h('div', { class: 'stack' }, h('p', {}, names),
-        entry.box && h('p', { class: 'small' }, 'המנה תחזור למקרר.'),
+        (entry.box || hasBox(entry.items)) && h('p', { class: 'small' }, 'מה שנאכל מהמקרר יחזור אליו.'),
         h('div', { class: 'two' },
           h('button', { type: 'button', class: 'btn', onClick: () => { dialog.close(); remove(); } }, 'מחיקה'),
           h('button', { type: 'button', class: 'btn cancel', onClick: () => dialog.close() }, 'ביטול'))));

@@ -9,7 +9,7 @@
 // uses: rows of { name, grams }, by the weight that is bought: raw meat, dry rice.
 import { DRINK, addDays, eatenEntries } from './calc.js';
 import { ADDED, readNumber, stem } from './amounts.js';
-import { groupOf, ingredientName, placeOf, productIn, productNamed } from './groceries.js';
+import { buyAgain, groupOf, ingredientName, placeOf, productIn, productNamed } from './groceries.js';
 
 // ---- Amounts in words ----
 
@@ -38,7 +38,23 @@ export function gramsIn(text, product) {
   const pack = words.some((word) => PACKS.includes(stem(word))) && (product?.pack ?? product?.piece);
   if (at < 0 && !measure && !pack) return null;
   const added = words.reduce((sum, word) => sum + (ADDED[word] ?? 0), 0);
-  return ((at < 0 ? 1 : numbers[at]) + added) * (measure ?? (pack || (product?.piece ?? PORTION)));
+  return ((at < 0 ? 1 : numbers[at]) + added) * (measure ?? (pack || (product?.piece ?? product?.each ?? PORTION)));
+}
+
+// Fruit and vegetables that are bought and eaten by the piece. In the shop they are weighed with the peel and
+// the pit (product.whole), and in a meal without them (product.piece), so pieces are what can be compared.
+export const shopGrams = (product, grams) => (product?.whole ? Math.max(1, Math.round(grams / product.whole)) * product.piece : grams);
+
+// "A whole avocado, 5 spoons" is one avocado, whatever the spoons say. null when no pieces are named.
+function piecesIn(product, name, amount) {
+  if (!product?.whole || gramsWritten(`${amount} ${name}`)) return null;
+  const isPart = clean(amount).some((word) => MEASURE_STEMS.has(stem(word)));
+  for (const words of [clean(name), isPart ? [] : clean(amount)]) {
+    const count = words.map(readNumber).find((value) => value !== null);
+    if (count !== undefined) return count + words.reduce((sum, word) => sum + (ADDED[word] ?? 0), 0);
+    if (words.some((word) => /^(שלם|שלמה|שלמים|שלמות)$/.test(word))) return 1;
+  }
+  return null;
 }
 
 // ---- What a food was made of ----
@@ -73,6 +89,7 @@ export function usesOfRecipe(shop, text) {
   }).filter(Boolean));
 }
 
+export const gramsWritten = (text) => clean(text).some((word) => WEIGHTS[word]);
 const beginsWith = (name, start) => name === start || name.startsWith(`${start} `);
 
 // When the assistant did not say what a food was made of: a product, a meal of the bank, or a familiar dish
@@ -82,21 +99,42 @@ export function usesOfFood(shop, meals, { name, amount = '', calories = null }) 
   const meal = meals.find((other) => other.name === name);
   if (meal) return usesOfMeal(shop, meal, calories > 0 ? calories / meal.calories : 1);
   const product = productIn(shop, plain, true);
-  const text = `${amount} ${name}`;
+  // What was eaten was cooked, also when it does not say so
+  const text = `${amount} ${name}${DRY.includes(product?.name) && !/יבש/.test(`${amount} ${name}`) ? ' מבושל' : ''}`;
+  const pieces = piecesIn(product, name, amount);
+  if (pieces) return rounded([{ name: product.name, grams: pieces * product.piece }]);
   if (product) return rounded([{ name: product.name, grams: asBought(shop, product.name, gramsIn(amount, product) ?? gramsIn(name, product) ?? product.piece ?? PORTION, text) }]);
   const dish = shop.dishes.flatMap((row) => row.words.filter((word) => beginsWith(plain, word)).map((word) => ({ row, word })))
     .sort((a, b) => b.word.length - a.word.length)[0]?.row;
   if (!dish) return [];
+  if (dish.each && !gramsWritten(amount)) {
+    const count = [...clean(amount), ...clean(name)].reduce((found, word) => found ?? readNumber(word), null) ?? 1;
+    const half = clean(amount).reduce((sum, word) => sum + (ADDED[word] ?? 0), 0);
+    return rounded(dish.uses.map((use) => ({ name: use.name, grams: use.grams * (count + half) })));
+  }
   // A weight that was written belongs to the main ingredient
   const written = gramsIn(amount, null);
-  const isWeight = clean(amount).some((word) => WEIGHTS[word]);
+  const isWeight = gramsWritten(amount);
   const times = isWeight && written ? asBought(shop, dish.uses[0].name, written, text) / dish.uses[0].grams : 1;
   return rounded(dish.uses.map((use) => ({ name: use.name, grams: use.grams * times })));
 }
 
 // uses that came from the assistant may call a product by another name
 const named = (shop, uses) => uses.map(({ name, grams }) => ({ name: ingredientName(shop, name).name, grams }));
-const usesOfItem = (shop, meals, item) => (item.uses ? named(shop, item.uses) : usesOfFood(shop, meals, item));
+function usesOfItem(shop, meals, item) {
+  if (!item.uses) return usesOfFood(shop, meals, item);
+  const product = productIn(shop, clean(item.name).filter((word) => readNumber(word) === null).join(' '), true);
+  // A product that is eaten as it is comes from home, also when the assistant did not say so
+  if (!item.uses.length && product) return usesOfFood(shop, meals, item);
+  const pieces = piecesIn(product, item.name, item.amount ?? '');
+  return notAlike(shop, item.name, named(shop, item.uses)).map((use) => (pieces && use.name === product.name ? { ...use, grams: pieces * product.piece } : use));
+}
+// Pasta or couscous flakes are not the rice that is at home, also when the assistant says so
+const notAlike = (shop, name, uses) => {
+  const [first] = clean(name);
+  if (!shop.staples.includes(first)) return uses;
+  return uses.filter((use) => !DRY.includes(use.name) || name.includes(use.name.split(' ')[0]));
+};
 
 // recipe and portions are optional. pot: what the assistant said about the whole pot.
 export function usesOfDish(shop, meals, { name, recipe, made, pot = null }) {
@@ -124,7 +162,8 @@ export function rememberCooked(kitchen, shop, meals, item, pot = null) {
 export function usesSince(shop, meals, kitchen, history) {
   const eaten = history.flatMap(({ food_log: log }) => eatenEntries(log))
     .filter((entry) => entry.place !== 'out' && entry.source !== 'fridge' && entry.slot !== DRINK.id)
-    .flatMap((entry) => entry.items.flatMap((item) => usesOfItem(shop, meals, item).map((use) => ({ ...use, time: entry.time, food: item.name }))));
+    // A food that came out of a dish in the fridge was counted with the dish
+    .flatMap((entry) => entry.items.filter((item) => item.box?.kind !== 'cooked').flatMap((item) => usesOfItem(shop, meals, item).map((use) => ({ ...use, time: entry.time, food: item.name }))));
   const cooked = (kitchen.cooked ?? []).flatMap((dish) => dish.uses.map((use) => ({ ...use, time: dish.time, food: dish.name })));
   return [...eaten, ...cooked].sort((a, b) => b.time.localeCompare(a.time));
 }
@@ -135,6 +174,8 @@ export function usesSince(shop, meals, kitchen, history) {
 const LASTS_DAYS = { 'ירקות ופירות': 21, 'מקרר וביצים': 35 };
 // Less than this part of what was bought is only a leftover
 const LEFTOVER = 0.05;
+// and so is less than a quarter of one piece, or a few bites of a big one
+const leftover = (shop, { name, grams }) => Math.max(grams * LEFTOVER, Math.min(40, (productNamed(shop, name)?.piece ?? 0) / 4));
 
 function isTooOld(shop, kitchen, row, now) {
   const days = LASTS_DAYS[groupOf(shop, row.name)];
@@ -153,7 +194,7 @@ export function stockAt({ kitchen, history, meals, shop, now, ready = [] }) {
     const uses = all.filter((use) => nameOf(use) === row.name && use.time > row.since);
     const left = row.grams === null ? null : Math.max(0, row.grams - uses.reduce((sum, { grams }) => sum + grams, 0));
     return { ...row, left, uses };
-  }).filter(({ left, grams }) => left === null || left > grams * LEFTOVER);
+  }).filter((row) => row.left === null || row.left >= leftover(shop, row));
   // Raw meat in the fridge or the freezer has a date and no weight
   for (const item of kitchen.items) {
     const { name } = ingredientName(shop, item.name);
@@ -170,6 +211,7 @@ const without = (rows, name) => rows.filter((row) => row.name !== name);
 export function putAtHome(kitchen, name, grams, from, left = 0, since = new Date().toISOString()) {
   kitchen.home = [...without(kitchen.home, name), { name, grams: grams === null || left === null ? null : Math.round(grams + left), since, from }];
   kitchen.to_buy = kitchen.to_buy.filter((other) => other !== name);
+  buyAgain(kitchen, name);
 }
 
 // The first version kept { name, amount, covers }: how much the menu needed, until the end of its week.
