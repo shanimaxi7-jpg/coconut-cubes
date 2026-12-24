@@ -282,7 +282,7 @@ function loggedEntry(day, entry, change, draw) {
     }
   };
   // One tap when the food was not from the fridge after all
-  const boxNames = entry.items.filter(({ box }) => box).map(({ box }) => box.name).join(', ');
+  const boxNames = [...new Set(entry.items.filter(({ box }) => box).map(({ box }) => box.name))].join(', ');
   const unlink = async () => {
     const bare = entry.items.map(({ box, ...item }) => item);
     if (!await change((next) => { next.food_log.find((item) => item.id === entry.id).items = bare; })) return;
