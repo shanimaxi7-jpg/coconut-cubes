@@ -9,6 +9,7 @@ const RAW = { chicken: 'raw-chicken', ground: 'raw-ground', fish: 'raw-fish' };
 // The longest words that the name begins with decide, so rice cakes are not rice
 const PRODUCTS = {
   eggs: ['ביצים', 'ביצה'], yogurt: ['יוגורט'], cheese: ['גבינה צהובה'], cottage: ['קוטג׳', "קוטג'"], mozzarella: ['מוצרלה'], 'white-cheese': ['גבינה לבנה'], hummus: ['חומוס'], tofu: ['טופו'],
+  'coconut-water': ['מי קוקוס'],
   milk: ['חלב', 'משקה סויה', 'משקה אורז', 'חלב סויה'], 'almond-milk': ['משקה שקדים', 'חלב שקדים'],
   'raw-chicken': ['חזה עוף', 'עוף', 'פרגית', 'פרגיות'], 'raw-ground': ['בקר טחון', 'הודו טחון', 'בשר טחון', 'עוף טחון'], 'raw-fish': ['דג'], salmon: ['סלמון'],
   bread: ['לחם'], pita: ['פיתה', 'פיתות'], tortillas: ['טורטייה', 'טורטיה', 'טורטיות'], crackers: ['קרקר', 'קרקרים'], 'rice-cakes': ['פריכיות'],
