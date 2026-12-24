@@ -4,6 +4,7 @@ import { askAi } from '../ai.js';
 import { nutrition } from '../meal-view.js';
 import { comingMenus, eatPortion, loadShop, readyKitchen, state, stockNow, updateKitchen } from '../data.js';
 import { PLACES, byGroup, groceryName, groupOf, placeOf, productIn, productNamed, removeGrocery, setPlace, setToBuy } from '../groceries.js';
+import { endingGroceries, keepOfBox, keepingOf, kindOf, setMark } from '../keeping.js';
 import { gramsIn, gramsText, gramsWritten, shopGrams, leftText as stockText, putAtHome, rememberCooked } from '../stock.js';
 import { dishNumbers, isFood } from '../day-plan.js';
 import { boxPicture } from '../food-pictures.js';
@@ -86,6 +87,28 @@ export function untilText(item, now = new Date()) {
   return `${item.state === 'thawed' && item.kind !== 'cooked' ? 'לבשל' : 'טוב'} עד ${dayText(until, now)}, ${clock(until)}`;
 }
 
+// The same for a grocery. It is always an estimate, unless the date is from the package.
+export function keepText({ until, state: freshState, why }, now = new Date()) {
+  const about = why === 'printed' ? '' : ' בערך';
+  if (!until) return 'סגור: לפי התאריך על האריזה';
+  if (why === 'frozen') return `עדיף עד ${fullDate(until)}`;
+  if (freshState === 'over') return why === 'printed' ? `התאריך עבר: ${dayText(until, now)}` : `לפי ההערכה הזמן עבר: ${dayText(until, now)}`;
+  return `טוב${about} עד ${dayText(until, now)}`;
+}
+
+// What the estimate is based on
+function whyText({ why, started, isSafety }, row) {
+  const day = (time) => dayText(new Date(time));
+  return {
+    cut: () => `הערכה למה שנחתך ${day(started)}. מה ששלם מחזיק יותר.`,
+    opened: () => `הערכה, לפי זה שנפתח ${day(started)}`,
+    thawed: () => 'הערכה, לפי זמן ההפשרה',
+    bought: () => (isSafety ? 'הערכה מיום הקנייה, לשמירה במקרר ולא במקפיא' : `הערכה, לפי זה שנקנה ${day(row.fresh ?? row.since)}`),
+    printed: () => 'לפי התאריך שעל האריזה',
+    frozen: () => 'זה עניין של טעם, ולא של בטיחות.',
+  }[why]?.();
+}
+
 function sinceText(item) {
   const since = new Date(item.since);
   const verb = { cooked: 'נכנס למקרר', thawed: 'הופשר', frozen: 'נכנס למקפיא' }[item.state];
@@ -95,9 +118,9 @@ function sinceText(item) {
 // ---- The picture ----
 
 function fridge(shop, change) {
-  const { names, openProduct } = groceries(shop, change);
+  const { names, openProduct, stateOf } = groceries(shop, change);
   const boxes = Object.fromEntries(['cooked', 'thawed', 'frozen'].map((place) => [place, shelf(state.profile.kitchen.items, [place])]));
-  return fridgePicture({ ...boxes, cold: names('fridge'), icy: names('freezer') }, (name) => groupOf(shop, name), (item) => box(item, change), openProduct, (title, list, view) => {
+  return fridgePicture({ ...boxes, cold: names('fridge'), icy: names('freezer') }, (name) => groupOf(shop, name), (item) => box(item, change), openProduct, stateOf, (title, list, view) => {
     const dialog = openSheet(title, h('div', { class: 'all-food', onClick: (event) => { if (event.target.closest('button')) dialog.close(); } }, list.map(view)));
   });
 }
@@ -349,8 +372,18 @@ function portionFields(item) {
 function openForm(item, change, message = null, openOther = null) {
   const draft = item ? { ...item } : { state: 'cooked', kind: 'cooked', since: new Date().toISOString(), keep: suggestedKeep('cooked', 'cooked') };
   const name = h('input', { type: 'text', required: true, maxlength: '60', value: item?.name ?? '', placeholder: 'למשל: מרק עדשים' });
+  // The kind and the time follow the name, until they are chosen by hand
+  let isChosen = Boolean(item);
+  name.addEventListener('input', () => {
+    if (isChosen) return;
+    const text = name.value.trim();
+    if (draft.state !== 'cooked') draft.kind = kindOf(text) ?? 'other';
+    suggest();
+    draw();
+  });
+  const suggest = () => { keep.value = String((draft.state !== 'frozen' && keepOfBox(name.value.trim())) || suggestedKeep(draft.state, draft.kind)); };
   const since = h('input', { type: 'datetime-local', required: true, value: forInput(new Date(draft.since)) });
-  const keep = numberInput(draft.keep, { min: '1', max: '36', step: '1', required: true, inputmode: 'numeric' });
+  const keep = numberInput(draft.keep, { onInput: () => { isChosen = true; }, min: '1', max: '36', step: '1', required: true, inputmode: 'numeric' });
   const choices = h('div', { class: 'stack' });
   const keepArea = h('div');
   const portionArea = h('div');
@@ -361,8 +394,10 @@ function openForm(item, change, message = null, openOther = null) {
     const pressed = draft[key] === option.id;
     return h('button', { type: 'button', class: 'pill', 'aria-label': option.name, 'aria-pressed': String(pressed), onClick: () => {
       draft[key] = option.id;
+      if (key === 'kind') isChosen = true;
       if (draft.state === 'cooked') draft.kind = 'cooked';
-      keep.value = String(suggestedKeep(draft.state, draft.kind));
+      else if (key === 'state' && !isChosen) draft.kind = kindOf(name.value) ?? 'other';
+      suggest();
       draw();
     } }, pressed ? `✓ ${option.name}` : option.name);
   }));
@@ -440,7 +475,13 @@ export function openStock(shop, change, name, more = []) {
     event.preventDefault();
     busy(save, async () => {
       const grams = readNumber(input) * unit;
-      if (await change((kitchen) => (grams ? putAtHome(kitchen, name, grams, 'fixed') : removeGrocery(kitchen, name)))) { dialog.close(); toast(grams ? `${name}: ${gramsText(shop, name, grams)} ✓` : `${name}: לא בבית ✓`); }
+      const keep = row && keepingOf(shop, state.profile.kitchen, row);
+      const correctIt = (kitchen) => {
+        putAtHome(kitchen, name, grams, 'fixed');
+        // What was open before the correction is still open
+        if (keep?.started && grams <= row.left) setMark(kitchen, name, { opened: keep.started });
+      };
+      if (await change((kitchen) => (grams ? correctIt(kitchen) : removeGrocery(kitchen, name)))) { dialog.close(); toast(grams ? `${name}: ${gramsText(shop, name, grams)} ✓` : `${name}: לא בבית ✓`); }
     });
   };
   const act = ({ label, action, style }) => {
@@ -451,9 +492,27 @@ export function openStock(shop, change, name, more = []) {
   const dialog = openSheet(name, h('div', { class: 'stack' },
     row && h('p', { class: 'strong' }, row.left === null ? 'יש בבית, בלי כמות.' : `נשאר בערך: ${stockText(shop, row)}`),
     SOURCES[row?.from] && h('p', { class: 'small' }, `${SOURCES[row.from]}, ${dateText(row.since)}`),
+    row && !row.isBox && keepLines(shop, change, row, () => { if (dialog.open) { dialog.close(); openStock(shop, change, name, more); } }),
     row?.uses.length > 0 && h('ul', { class: 'list small' }, row.uses.slice(0, 4).map((use) => h('li', {}, `${dateText(use.time)} · ${use.food}: ${gramsText(shop, name, use.grams)}`))),
     !row?.isBox && h('form', { class: 'add-line', onSubmit: correct }, field(label, input), save),
     more.map(act)));
+}
+
+// Until when it is good, with one tap for what cannot be known from the log. redrawSheet: opens the sheet again.
+function keepLines(shop, change, row, redrawSheet) {
+  const keep = keepingOf(shop, state.profile.kitchen, row);
+  if (!keep) return null;
+  const mark = async (button, value) => busy(button, async () => { if (await change((kitchen) => setMark(kitchen, row.name, value))) redrawSheet(); });
+  const word = { cut: 'חתוך', opened: 'פתוח' }[keep.canStart];
+  const start = word && h('button', { type: 'button', class: 'pill', 'aria-pressed': String(Boolean(keep.started)), onClick: () => mark(start, { opened: keep.started ? null : new Date().toISOString() }) },
+    keep.started ? `✓ ${word}` : { cut: 'חתכתי היום', opened: 'פתחתי היום' }[keep.canStart]);
+  const date = keep.hasDate && h('input', { type: 'date', value: keep.best ?? '', 
+    // On the iPhone a date changes with every turn of the wheel, so it is saved when the field is left
+    onBlur: () => { if (date.value !== (keep.best ?? '')) mark(date, { best: date.value || null }); } });
+  return h('div', { class: 'keep-lines' },
+    h('p', { class: `strong ${keep.state}` }, keepText(keep)),
+    keep.until && h('p', { class: 'small' }, whyText(keep, row)),
+    (start || date) && h('div', { class: 'pills' }, start, date && h('label', { class: 'pill keep-date' }, 'תאריך על האריזה', date)));
 }
 
 // The names of the groceries at home, by where they are, and the sheets that open from them
@@ -469,7 +528,7 @@ function groceries(shop, change) {
   };
   const remove = (name) => change((kitchen) => removeGrocery(kitchen, name));
   const move = (place) => async (name) => {
-    const done = await change((kitchen) => setPlace(kitchen, name, place.id));
+    const done = await change((kitchen) => setPlace(shop, kitchen, name, place.id));
     if (done) toast(`${name}: ${place.in} ✓`);
     return done;
   };
@@ -482,7 +541,13 @@ function groceries(shop, change) {
       { label: 'למחוק בלי לקנות', action: remove, style: 'btn text' },
     ]);
   };
-  return { rows, names, shelves, openProduct, openAll: () => openHomeList(shop, change) };
+  const states = new Map(endingGroceries(shop, state.profile.kitchen, rows).map(({ name, keep }) => [name, { state: keep.state, text: keepText(keep) }]));
+  return { rows, names, shelves, openProduct, stateOf: (name) => states.get(name), openAll: () => openHomeList(shop, change) };
+}
+
+function homeText(shop, row) {
+  const keep = keepingOf(shop, state.profile.kitchen, row);
+  return [stockText(shop, row), keep?.state === 'soon' && `עד ${dayText(keep.until)}`, keep?.state === 'over' && 'לפי ההערכה הזמן עבר'].filter(Boolean).join(' · ');
 }
 
 // Everything at home with how much is left, by topic, with a search. Made for standing in the shop.
@@ -495,7 +560,7 @@ export function openHomeList(shop, change) {
     redraw(list, rows.length
       ? h('div', { class: 'shop-groups' }, byGroup(rows, shop).map((group) => h('section', {}, h('h3', {}, group.name),
         h('ul', { class: 'home-list' }, group.lines.map((row) => h('li', {}, h('button', { type: 'button', onClick: () => openStock(shop, async (mutate) => { const done = await change(mutate); draw(); return done; }, row.name, []) },
-          h('span', {}, row.name), h('small', {}, stockText(shop, row)))))))))
+          h('span', {}, row.name), h('small', {}, homeText(shop, row)))))))))
       : h('p', { class: 'strong' }, wanted ? `${wanted}: לא רשום שיש בבית.` : 'עוד לא רשום כלום.'));
   };
   search.addEventListener('input', draw);
@@ -504,6 +569,6 @@ export function openHomeList(shop, change) {
 }
 
 function pantry(shop, change) {
-  const { rows, shelves, openProduct, openAll } = groceries(shop, change);
-  return pantryPicture(shelves(), rows.length, openProduct, openAll);
+  const { rows, shelves, openProduct, openAll, stateOf } = groceries(shop, change);
+  return pantryPicture(shelves(), rows.length, openProduct, openAll, stateOf);
 }

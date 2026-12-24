@@ -43,10 +43,10 @@ function place(list, room, view, openAll) {
 // Products with a picture come first, so they are the ones that stand on the shelf
 const picturesFirst = (names) => [...names].sort((a, b) => Boolean(groceryPicture(b)) - Boolean(groceryPicture(a)));
 
-// Without a picture it is a plain jar with the name on it
-function product(name, open) {
+// Without a picture it is a plain jar with the name on it. ending: { state, text } when it ends soon.
+function product(name, open, ending) {
   const image = groceryPicture(name);
-  return h('button', { type: 'button', class: image ? 'product' : 'product jar', 'aria-label': name, onClick: () => open(name) }, image && h('img', { src: image, alt: '' }), h('span', {}, name));
+  return h('button', { type: 'button', class: ['product', !image && 'jar', ending?.state].filter(Boolean).join(' '), 'aria-label': ending ? `${name}. ${ending.text}` : name, onClick: () => open(name) }, image && h('img', { src: image, alt: '' }), h('span', {}, name));
 }
 
 // Bottles and jars stand on the door
@@ -57,8 +57,8 @@ const INSIDE = ['מקרר וביצים', 'ירקות ופירות', 'בשר וד
 
 // cooked, thawed, frozen: boxes with a date. cold, icy: names of groceries in the fridge and in the freezer.
 // The cooked food is on top and what was thawed is at the bottom, away from it.
-export function fridgePicture({ cooked, thawed, frozen, cold, icy }, groupOf, viewBox, openProduct, openAll) {
-  const view = (item) => (typeof item === 'string' ? product(item, openProduct) : viewBox(item));
+export function fridgePicture({ cooked, thawed, frozen, cold, icy }, groupOf, viewBox, openProduct, stateOf, openAll) {
+  const view = (item) => (typeof item === 'string' ? product(item, openProduct, stateOf(item)) : viewBox(item));
   const shelves = (name, list, rows, inRow, emptyText) => {
     const cells = place(list, rows.length * inRow, view, () => openAll(name, list, view));
     return rows.map((row, index) => h('div', { class: `kitchen-shelf in-row-${inRow} ${row}` },
@@ -85,9 +85,9 @@ export const pantryShelves = (names, groupOf) => PANTRY.map(({ name, rows, group
 }));
 
 // count: how many groceries there are in the whole house
-export function pantryPicture(shelves, count, openProduct, openAll) {
+export function pantryPicture(shelves, count, openProduct, openAll, stateOf) {
   return picture(1, shelves.map(({ rows, items }) => {
-    const cells = place(items, rows.length * IN_ROW, (item) => product(item, openProduct), openAll);
+    const cells = place(items, rows.length * IN_ROW, (item) => product(item, openProduct, stateOf(item)), openAll);
     return rows.map((row, index) => h('div', { class: `kitchen-shelf in-row-${IN_ROW} ${row}` }, cells.slice(index * IN_ROW, (index + 1) * IN_ROW)));
   }),
   h('button', { type: 'button', class: 'all-groceries', disabled: !count, onClick: openAll }, count ? `כל מה שיש בבית (${count})` : 'עוד לא רשום מה יש בבית'));

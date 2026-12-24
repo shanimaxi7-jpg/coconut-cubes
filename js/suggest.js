@@ -3,6 +3,7 @@ import { EXTRA, ONLY_BY_CHOICE, isReplaced, timeText } from './calc.js';
 import { dishNumbers, isDish } from './day-plan.js';
 import { ingredientName } from './groceries.js';
 import { edible, freshness, isFrozen } from './kitchen.js';
+import { endingGroceries, isUnsafe } from './keeping.js';
 import { stockAt } from './stock.js';
 
 // The first of these that has not ended yet, by the clock in Israel
@@ -23,8 +24,11 @@ export function suggestNow({ day, meals, kitchen, shop, history, left, ready = [
   const slot = slotForTime(now);
   const types = slot === 'snack' ? ['snack', isLogged(day, 'dinner') ? 'lunch' : 'dinner'] : isLogged(day, slot) ? ['snack', slot] : [slot, 'snack'];
   const raw = kitchen.items.filter((item) => !isFrozen(item) && freshness(item, now) !== 'over');
-  const soon = new Set(raw.filter((item) => freshness(item, now) === 'soon').map((item) => ingredientName(shop, item.name).name));
-  const names = new Set(['מים', ...stockAt({ kitchen, history, meals, shop, now: day.date }).map((row) => row.name), ...raw.map((item) => ingredientName(shop, item.name).name)]);
+  const stock = stockAt({ kitchen, history, meals, shop, now: day.date });
+  const ending = endingGroceries(shop, kitchen, stock, now);
+  const unsafe = ending.filter(isUnsafe).map(({ name }) => name);
+  const soon = new Set([...raw.filter((item) => freshness(item, now) === 'soon').map((item) => ingredientName(shop, item.name).name), ...ending.filter(({ keep }) => keep.state === 'soon').map(({ name }) => name)]);
+  const names = new Set(['מים', ...stock.map((row) => row.name).filter((name) => !unsafe.includes(name)), ...raw.map((item) => ingredientName(shop, item.name).name)]);
 
   const boxes = edible(kitchen.items, now).filter((item) => isDish(shop, item))
     .map((item) => ({ item, ...dishNumbers(item, history, meals), slot: freeSlot(day, slot) })).filter(({ calories }) => calories > 0);

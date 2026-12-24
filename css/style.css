@@ -386,6 +386,14 @@ summary { min-height: 28px; cursor: pointer; font-size: 15px; font-weight: 600; 
 .kitchen-shelf :is(.product > span, .food-name) { position: absolute; top: 100%; left: 50%; transform: translateX(-50%); max-width: calc(100% + 3px); overflow: hidden; padding: 0 3px; border-radius: 5px; background: rgb(255 250 243 / 88%); font-size: 10.5px; font-weight: 500; line-height: 13px; text-overflow: ellipsis; white-space: nowrap; }
 .food-label small { color: inherit; }
 .kitchen-shelf .food-label small { position: absolute; z-index: 1; bottom: 0; left: 50%; transform: translateX(-50%); padding: 0 5px; border-radius: 7px; background: rgb(255 250 243 / 92%); font-size: 10.5px; font-weight: 600; line-height: 14px; white-space: nowrap; }
+/* The name of a grocery that ends soon, or passed its estimated time */
+.kitchen-shelf .product.soon > span { background: var(--sun); }
+.kitchen-shelf .product.over > span { background: var(--red); color: #fff; }
+.keep-lines { display: grid; gap: 6px; }
+.keep-lines .over { color: var(--red); }
+.keep-lines .small { color: var(--soft); }
+.keep-date { display: flex; align-items: center; gap: 8px; }
+.keep-date input { width: auto; min-height: 32px; padding: 0 6px; border: 0; background: none; }
 .kitchen-shelf .soon small { background: var(--sun); }
 .kitchen-shelf .over small { background: var(--red); color: #fff; }
 .food-count { position: absolute; top: 0; inset-inline-start: 0; min-width: 20px; padding: 0 4px; border-radius: 10px; background: var(--teal); color: #fff; font-size: 11px; font-weight: 700; line-height: 17px; }

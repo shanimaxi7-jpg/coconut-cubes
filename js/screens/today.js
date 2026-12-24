@@ -1,12 +1,13 @@
 import { DAY_NAMES, DRINK, EXTRA, NIGHT, SLOTS, addDays, addEntry, byTime, coffeeRoom, dayTotals, daysBetween, isLateNight, isReplaced, isSkipped, progress, shortDate, sumItems, timeOn, timeText, today, weekday, weightProgress } from '../calc.js';
-import { currentWeight, removeFile, state, updateDay, updateKitchen } from '../data.js';
+import { endingNow, currentWeight, removeFile, state, updateDay, updateKitchen } from '../data.js';
 import { nextSlot } from '../day-plan.js';
 import { mealPicture } from '../food-pictures.js';
 import { nutrition } from '../meal-view.js';
 import { bar, busy, checkbox, field, h, icon, iconButton, openLive, openSheet, redraw, ring, row, saveFailed, screenHead, toast } from '../ui.js';
 import { returnPortion, urgentItems } from '../kitchen.js';
+import { isUnsafe } from '../keeping.js';
 import { hasBox } from '../from-fridge.js';
-import { eatDish, leftText, openPortions, untilText } from './kitchen.js';
+import { eatDish, keepText, leftText, openPortions, untilText } from './kitchen.js';
 import { drinksLine, drinksPanel } from './drinks.js';
 import { finishCard } from './finish.js';
 import { openLog, takeBoxes } from './log.js';
@@ -90,7 +91,7 @@ const caloriesOf = (option) => (option.type === 'none' ? 'לוותר' : `${optio
 
 function reasonOf(option, cooking) {
   if (option.type === 'fridge') return `מהמקרר, ${untilText(option.item)}`;
-  if (option.forFresh) return `${option.forFresh.name}: ${untilText(option.forFresh)}`;
+  if (option.forFresh) return `${option.forFresh.name}: ${option.forFresh.keep ? keepText(option.forFresh.keep) : untilText(option.forFresh)}`;
   if (option.type === 'none') return 'נשארו מעט קלוריות להיום';
   if (option.type === 'meal') return 'הוחלף כדי להישאר ביעד';
   return cooking;
@@ -238,9 +239,12 @@ function moreMeals({ day, change, draw }) {
 // Food in the fridge that is close to its limit or past it, and is not suggested for a meal
 function fridgeLine(plan) {
   const suggested = new Set(Object.values(plan).map((option) => option.item?.id));
-  const items = urgentItems(state.profile.kitchen.items).filter(({ id }) => !suggested.has(id));
+  const used = new Set(Object.values(plan).map((option) => option.forFresh?.name));
+  // Vegetables that passed their estimate can be seen in the kitchen. Here is only what ends today, or is not safe.
+  const groceries = endingNow().filter((grocery) => !used.has(grocery.name) && (isUnsafe(grocery) || (grocery.keep.state === 'soon' && grocery.keep.hours <= 24)));
+  const items = [...urgentItems(state.profile.kitchen.items).filter(({ id }) => !suggested.has(id)), ...groceries];
   if (!items.length) return null;
-  return row({ lead: icon('fridge'), name: 'לשים לב במקרר', note: items.length === 1 ? `${items[0].name}, ${untilText(items[0])}` : items.map(({ name }) => name).join(', '), href: '#kitchen' }, icon('chevron'));
+  return row({ lead: icon('fridge'), name: 'לשים לב במקרר', note: items.length === 1 ? `${items[0].name}, ${items[0].keep ? keepText(items[0].keep) : untilText(items[0])}` : items.map(({ name }) => name).join(', '), href: '#kitchen' }, icon('chevron'));
 }
 
 // The time a meal was marked. It can be changed to the time it was really eaten.

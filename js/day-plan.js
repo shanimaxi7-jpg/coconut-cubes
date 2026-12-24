@@ -5,6 +5,7 @@
 import { DRINK, ONLY_BY_CHOICE, SLOTS, coffeeRoom, dayTotals, timeOn, timeText } from './calc.js';
 import { groupOf, ingredientName } from './groceries.js';
 import { freshness, goodUntil, isFrozen, shelf } from './kitchen.js';
+import { endingGroceries, isUnsafe } from './keeping.js';
 import { stockAt } from './stock.js';
 
 // When each meal ends, and when a dish is about to be eaten in it
@@ -66,6 +67,8 @@ const LIGHT_DINNER = 60;
 // A banana is not a dinner
 const SMALLEST_DINNER = 150;
 const USES_FRESH = -15;
+// Half a lemon or an onion does not change a meal
+const NOT_A_REASON = new Set(['לימונים', 'בצלים', 'שום']);
 
 // ready: the slots with a meal that was already cooked yesterday. menu[slot].chosen: a meal that was chosen by hand.
 // coffee: the drinks of the profile. Room for them is kept when the day changes.
@@ -98,9 +101,15 @@ export function planDay({ day, meals, kitchen, shop, history, target, coffee = [
 
   // Everything else: the menu, or another meal instead of it
   const rest = open.filter((slot) => !plan[slot]);
-  const names = new Set(['מים', ...stockAt({ kitchen, history, meals, shop, now: day.date }).map((row) => row.name), ...kitchen.items.filter((item) => !isFrozen(item) && freshness(item, now) !== 'over').map((item) => ingredientName(shop, item.name).name)]);
+  const stock = stockAt({ kitchen, history, meals, shop, now: day.date });
+  const ending = endingGroceries(shop, kitchen, stock, now);
+  const unsafe = ending.filter(isUnsafe).map(({ name }) => name);
+  const names = new Set(['מים', ...stock.map((row) => row.name).filter((name) => !unsafe.includes(name)), ...kitchen.items.filter((item) => !isFrozen(item) && freshness(item, now) !== 'over').map((item) => ingredientName(shop, item.name).name)]);
   const fresh = new Map(kitchen.items.filter((item) => !isFrozen(item) && freshness(item, now) === 'soon' && !isDish(shop, item))
-    .map((item) => [ingredientName(shop, item.name).name, item]).filter(([name]) => name !== 'לימונים'));
+    .map((item) => [ingredientName(shop, item.name).name, item]).filter(([name]) => !NOT_A_REASON.has(name)));
+  // One grocery that ends within a day. More of them would turn the whole menu around.
+  const [first] = ending.filter(({ name, keep }) => keep.state === 'soon' && keep.hours <= 24 && !NOT_A_REASON.has(name));
+  if (first && !fresh.size) fresh.set(first.name, first);
   const ingredientsOf = (id) => (meals.find((meal) => meal.id === id)?.ingredients ?? []).map(({ item }) => ingredientName(shop, item));
   const onMenu = new Set(open.map((slot) => day.menu[slot].id));
 

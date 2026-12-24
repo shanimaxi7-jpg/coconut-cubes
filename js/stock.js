@@ -9,7 +9,7 @@
 // uses: rows of { name, grams }, by the weight that is bought: raw meat, dry rice.
 import { DRINK, addDays, eatenEntries } from './calc.js';
 import { ADDED, readNumber, stem } from './amounts.js';
-import { buyAgain, groupOf, ingredientName, placeOf, productIn, productNamed } from './groceries.js';
+import { buyAgain, forgetMarks, groupOf, ingredientName, placeOf, productIn, productNamed } from './groceries.js';
 
 // ---- Amounts in words ----
 
@@ -209,7 +209,11 @@ const without = (rows, name) => rows.filter((row) => row.name !== name);
 
 // left: how much there was before the purchase
 export function putAtHome(kitchen, name, grams, from, left = 0, since = new Date().toISOString()) {
-  kitchen.home = [...without(kitchen.home, name), { name, grams: grams === null || left === null ? null : Math.round(grams + left), since, from, ...(from === 'list' && grams !== null && { bought: Math.round(grams) }) }];
+  const old = kitchen.home.find((row) => row.name === name);
+  // A corrected amount is still the same food, bought when it was bought
+  const fresh = from === 'fixed' ? old?.fresh ?? old?.since : null;
+  if (from !== 'fixed') forgetMarks(kitchen, name);
+  kitchen.home = [...without(kitchen.home, name), { name, grams: grams === null || left === null ? null : Math.round(grams + left), since, from, ...(fresh && { fresh }), ...(from === 'list' && grams !== null && { bought: Math.round(grams) }) }];
   kitchen.to_buy = kitchen.to_buy.filter((other) => other !== name);
   buyAgain(kitchen, name);
 }

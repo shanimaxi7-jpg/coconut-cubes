@@ -1,6 +1,7 @@
 // Reading and saving. Row Level Security limits every call to the signed-in user.
 import { supabase } from './supabase.js';
 import { DAYS } from './groceries.js';
+import { endingGroceries } from './keeping.js';
 import { isOldKitchen, stockAt, upgradeKitchen } from './stock.js';
 import { returnPortion, takePortion } from './kitchen.js';
 import { hold } from './update.js';
@@ -69,6 +70,7 @@ export async function readyKitchen({ fresh = true } = {}) {
 }
 
 // What is at home now. ready: from comingMenus.
+export const endingNow = () => endingGroceries(shop, state.profile.kitchen, stockNow());
 export const stockNow = (ready = []) => stockAt({ kitchen: state.profile.kitchen, history: state.history, meals: state.meals, shop, now: today(), ready });
 
 // Saves only if nobody else saved in the meantime. Otherwise it reloads and applies the change again.

@@ -75,7 +75,10 @@ export function placeOf(shop, kitchen, name) {
   return kitchen.places?.[name] ?? usual?.[0] ?? shop.groups.find((group) => group.name === groupOf(shop, name))?.place ?? 'cupboard';
 }
 
-export function setPlace(kitchen, name, place) {
+export function setPlace(shop, kitchen, name, place) {
+  // The clock starts again when something enters or leaves the freezer. The rules are in keeping.js.
+  const from = placeOf(shop, kitchen, name);
+  if (from !== place && [from, place].includes('freezer')) kitchen.marks = { ...kitchen.marks, [name]: { moved: { from, time: new Date().toISOString() } } };
   kitchen.places = { ...kitchen.places, [name]: place };
 }
 
@@ -89,6 +92,11 @@ export function setPlace(kitchen, name, place) {
 const without = (rows, name) => rows.filter((row) => row.name !== name);
 const notBuying = (kitchen) => kitchen.not_buying ?? [];
 
+// What was known about the old one: opened, moved, the date on its package
+export function forgetMarks(kitchen, name) {
+  if (kitchen.marks?.[name]) kitchen.marks = Object.fromEntries(Object.entries(kitchen.marks).filter(([other]) => other !== name));
+}
+
 export function buyAgain(kitchen, name) {
   if (notBuying(kitchen).includes(name)) kitchen.not_buying = kitchen.not_buying.filter((other) => other !== name);
 }
@@ -99,25 +107,28 @@ export function dontBuy(kitchen, name) {
 }
 
 export function setToBuy(kitchen, name) {
+  forgetMarks(kitchen, name);
   kitchen.to_buy = [...kitchen.to_buy.filter((other) => other !== name), name];
   buyAgain(kitchen, name);
   kitchen.home = without(kitchen.home, name);
 }
 
 export function removeGrocery(kitchen, name) {
+  forgetMarks(kitchen, name);
   kitchen.home = without(kitchen.home, name);
   kitchen.to_buy = kitchen.to_buy.filter((other) => other !== name);
 }
 
 // For taking back one step: how one grocery was before it
-export const groceryBefore = (kitchen, name) => ({ name, row: kitchen.home.find((row) => row.name === name), toBuy: kitchen.to_buy.includes(name), isOff: notBuying(kitchen).includes(name) });
+export const groceryBefore = (kitchen, name) => ({ name, row: kitchen.home.find((row) => row.name === name), toBuy: kitchen.to_buy.includes(name), isOff: notBuying(kitchen).includes(name), mark: kitchen.marks?.[name] });
 
-export function restoreGrocery(kitchen, { name, row, toBuy, isOff }) {
+export function restoreGrocery(kitchen, { name, row, toBuy, isOff, mark }) {
   removeGrocery(kitchen, name);
   if (isOff) dontBuy(kitchen, name);
   else buyAgain(kitchen, name);
   if (row) kitchen.home.push(row);
   if (toBuy) kitchen.to_buy.push(name);
+  if (mark) kitchen.marks = { ...kitchen.marks, [name]: mark };
 }
 
 // ---- The shopping list ----
