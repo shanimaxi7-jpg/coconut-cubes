@@ -3,18 +3,18 @@ import { DAY_NAMES, EXTRA, NIGHT, SLOTS, addCup, addDays, cupsOf, isLateNight, t
 import { getDay, state, updateDay } from '../data.js';
 import { nextSlot } from '../day-plan.js';
 import { drinkPicture } from '../food-pictures.js';
-import { busy, h, icon, openSheet, redraw, saveFailed, toast } from '../ui.js';
+import { busy, h, icon, openFrom, openSheet, redraw, saveFailed, toast } from '../ui.js';
 import { openPortions } from './kitchen.js';
 import { openLog } from './log.js';
 import { openSweet } from './sweet.js';
 
-export async function openAdd(onSaved) {
+export async function openAdd(onSaved, chosen = {}) {
   const now = today();
   const day = await getDay(now);
   // After midnight a night meal belongs to the day that is ending, and this can be changed
   const isLate = isLateNight(timeText(new Date()));
-  let slot = isLate ? NIGHT : SLOTS.find(({ id }) => id === nextSlot(day)) ?? NIGHT;
-  let date = isLate ? addDays(now, -1) : now;
+  let slot = chosen.slot ?? (isLate ? NIGHT : SLOTS.find(({ id }) => id === nextSlot(day)) ?? NIGHT);
+  let date = chosen.date ?? (isLate ? addDays(now, -1) : now);
 
   const slots = h('div', { class: 'pills', role: 'group', 'aria-label': 'לאיזו ארוחה' });
   const drawSlots = () => redraw(slots, [...SLOTS, NIGHT, EXTRA].map((option) =>
@@ -24,7 +24,7 @@ export async function openAdd(onSaved) {
   const drawDays = () => redraw(days, isLate && [addDays(now, -1), now].map((option) =>
     h('button', { type: 'button', class: 'pill', 'aria-pressed': String(option === date), onClick: async () => { date = option; drawDays(); drawDrinks((await getDay(date)).food_log); } }, `${option === now ? 'היום' : 'אתמול'}, יום ${DAY_NAMES[weekday(option)]}`)));
 
-  const go = (open) => { dialog.close(); open(); };
+  const go = (open) => { dialog.close(); openFrom(() => openAdd(onSaved, { slot, date }), open); };
   const tile = (iconName, name, onClick) => h('button', { type: 'button', class: 'tile', onClick }, icon(iconName), name);
   const picker = h('input', { type: 'file', accept: 'image/*', hidden: true, onChange: () => {
     const [file] = picker.files;

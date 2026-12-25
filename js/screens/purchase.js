@@ -30,6 +30,7 @@ export function openPurchase({ shop, listNames, leftOf, change, onSaved }) {
 
   function showPhotos(error = '') {
     if (closed) return;
+    dialog.goBack = null;
     const read = h('button', { type: 'button', class: 'btn', onClick: readPhotos }, 'להמשיך');
     redraw(body,
       error && h('p', { class: 'error-text', role: 'alert' }, error),
@@ -59,6 +60,7 @@ export function openPurchase({ shop, listNames, leftOf, change, onSaved }) {
   }
 
   function showCheck({ store, date, total, items }) {
+    dialog.goBack = () => showPhotos();
     const names = listNames();
     const rows = items.map(({ instead_of: suggested, ...item }) => ({ item, enters: item.food, instead: insteadOf(shop, item, names, suggested), isOff: false }));
     const hasPrices = total !== null || items.some(({ paid }) => paid);

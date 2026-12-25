@@ -217,8 +217,13 @@ summary { min-height: 28px; cursor: pointer; font-size: 15px; font-weight: 600; 
 .photo { width: 100%; max-height: 220px; object-fit: cover; border-radius: 18px; }
 .sheet { width: 100%; max-width: 480px; max-height: 90dvh; margin: auto auto 0; padding: 14px 16px calc(18px + env(safe-area-inset-bottom)); border: 0; border-radius: 28px 28px 0 0; background: linear-gradient(var(--cream), #FCF0E2); box-shadow: 0 -8px 40px rgb(40 50 60 / 25%); color: var(--ink); overflow-y: auto; }
 .sheet::backdrop { background: rgb(20 50 60 / 42%); }
-.sheet-head { display: flex; justify-content: space-between; align-items: start; gap: 8px; margin-bottom: 8px; }
-.sheet-head h2 { padding-top: 8px; }
+.sheet-head { position: sticky; top: -14px; z-index: 2; display: flex; align-items: start; gap: 8px; margin: -14px -16px 0; padding: 14px 16px 8px; background: linear-gradient(var(--cream) 85%, transparent); }
+/* "הקודם" at the start of every panel, and of a screen that was opened from another one */
+.back { display: flex; align-items: center; flex: none; min-height: 44px; margin-inline-start: -6px; padding: 0 4px; border: 0; background: none; color: var(--teal); font-size: 15px; font-weight: 700; }
+.back .icon { width: 20px; height: 20px; stroke-width: 2.4; transform: scaleX(-1); }
+.screen-head .back { margin-inline: -8px -4px; color: #fff; text-shadow: 0 1px 6px rgb(0 40 70 / 50%); }
+.screen-head.with-end .back span { display: none; }
+.sheet-head h2 { flex: 1; min-width: 0; padding-top: 8px; }
 .sheet .stack { gap: 11px; }
 .sheet-head .icon-btn { background: rgb(255 253 249 / 90%); box-shadow: 0 1px 4px rgb(122 86 45 / 15%); }
 .chart { margin: 0; }

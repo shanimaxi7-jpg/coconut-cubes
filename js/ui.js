@@ -61,8 +61,15 @@ export function icon(name) {
 export const iconButton = (name, label, onClick, props = {}) =>
   h('button', { type: 'button', class: 'icon-btn', 'aria-label': label, title: label, onClick, ...props }, icon(name));
 
+const backButton = (onClick) => h('button', { type: 'button', class: 'back', 'aria-label': 'הקודם', onClick }, icon('chevron'), h('span', {}, 'הקודם'));
+
+// What "הקודם" does on the screen that is shown, or null on a screen that was opened from the bar
+let screenBack = null;
+export const setScreenBack = (goBack) => { screenBack = goBack; };
+
 // The title on the beach. It stays in view while scrolling, and the picture is the way to the settings.
-export const screenHead = (title, end) => h('header', { class: 'screen-head' },
+export const screenHead = (title, end) => h('header', { class: end ? 'screen-head with-end' : 'screen-head' },
+  screenBack && backButton(() => screenBack?.()),
   h('h1', {}, title), h('div', { class: 'head-end' }, end,
     h('a', { class: 'portrait', href: '#settings', 'aria-label': 'הגדרות', title: 'הגדרות' }, h('img', { src: 'images/logo-woman.webp', alt: '' }))));
 
@@ -121,15 +128,54 @@ export function toast(message, isError = false) {
 export const saveFailed = (what = 'השינוי') =>
   toast(navigator.onLine ? `${what} לא נשמר. נסי שוב.` : `אין חיבור לאינטרנט. ${what} לא נשמר.`, true);
 
-// A panel that slides up from the bottom
+// The panel that the next one came from and that was closed for it, so "הקודם" can open it again
+let cameFrom = null;
+export async function openFrom(reopen, open) {
+  cameFrom = reopen;
+  try {
+    await open();
+  } finally {
+    if (cameFrom === reopen) cameFrom = null;
+  }
+}
+
+// A panel that slides up from the bottom. "הקודם" goes one step back: a panel with a few steps sets dialog.goBack.
 export function openSheet(title, content, { onClose } = {}) {
   const heading = h('h2', { id: `sheet-title-${fieldId += 1}` }, title);
   const dialog = h('dialog', { class: 'sheet', 'aria-labelledby': heading.id });
-  dialog.append(h('div', { class: 'sheet-head' }, heading, iconButton('close', 'סגירה', () => dialog.close())), content);
+  dialog.reopen = cameFrom;
+  cameFrom = null;
+  const back = () => {
+    if (dialog.goBack) { dialog.goBack(); return; }
+    dialog.close();
+    dialog.reopen?.();
+  };
+  dialog.append(h('div', { class: 'sheet-head' }, backButton(back), heading, iconButton('close', 'סגירה', () => dialog.close())), content);
   dialog.addEventListener('close', () => { dialog.remove(); onClose?.(); });
   document.body.append(dialog);
   dialog.showModal();
   return dialog;
+}
+
+// How long after a choice the panel that it opens can still go back to the list. Some read the days first.
+const OPENS_WITHIN = 2000;
+
+// A panel of choices: every button in it closes it, and "הקודם" in what it opened returns to it
+export function openChoices(title, content) {
+  const dialog = openSheet(title, content);
+  const reopen = () => openChoices(title, content);
+  content.addEventListener('click', (event) => {
+    if (!event.target.closest('button')) return;
+    dialog.close();
+    openFrom(reopen, () => new Promise((resolve) => { setTimeout(resolve, OPENS_WITHIN); }));
+  }, { capture: true, signal: closing(dialog) });
+  return dialog;
+}
+
+function closing(dialog) {
+  const controller = new AbortController();
+  dialog.addEventListener('close', () => controller.abort());
+  return controller.signal;
 }
 
 // A panel that is drawn again after every change on the screen under it. view returns its content,

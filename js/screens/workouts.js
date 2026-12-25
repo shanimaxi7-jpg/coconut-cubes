@@ -1,6 +1,6 @@
 import { DAY_LETTERS, DAY_NAMES, activitiesOn, addDays, didSomething, physioDates, physioDone, planDays, plannedMinutes, shortDate, today, weekStart, weekday, walkMinutesLeft, workoutDone } from '../calc.js';
 import { getDay, moveExercises, state, swapWorkouts, updateDay } from '../data.js';
-import { busy, checkbox, field, h, icon, numberInput, openLive, openSheet, readNumber, redraw, row, saveFailed, screenHead, toast } from '../ui.js';
+import { busy, checkbox, field, h, icon, numberInput, openChoices, openLive, openSheet, readNumber, redraw, row, saveFailed, screenHead, toast } from '../ui.js';
 import { exerciseInfo, exerciseRow } from './exercise.js';
 import { physioRow } from './physio.js';
 import { deleteOther, openExerciseList, openLater, openOther } from './edit-workout.js';
@@ -56,7 +56,7 @@ export async function renderWorkouts() {
       h('div', { class: 'title-line' },
         h('div', { class: 'grow' }, h('h2', {}, workoutName(day.workout)),
           h('small', {}, [dayName(date), !workout.skipped && exercisesDone(workout), locked && 'התוכנית'].filter(Boolean).join(' · '))),
-        buttons.length > 0 && h('button', { type: 'button', class: 'action', onClick: () => openSheet('שינוי באימון', h('div', { class: 'stack', onClick: (event) => { if (event.target.closest('button')) event.currentTarget.closest('dialog').close(); } }, buttons)) }, 'שינוי')),
+        buttons.length > 0 && h('button', { type: 'button', class: 'action', onClick: () => openChoices('שינוי באימון', h('div', { class: 'stack' }, buttons)) }, 'שינוי')),
       workout.skipped ? skippedCard(day, change, draw) : !isRest(workout) && h('section', { class: 'card lines' }, workoutRows(day, change, locked)),
       more.length > 0 && h('section', { class: 'card lines' }, more));
     shown = day;

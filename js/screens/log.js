@@ -238,7 +238,9 @@ export function openLog({ date, slot, entry = null, file = null, replaces = fals
       if (!draft.saved && !entry && draft.photoPath) removeFile(draft.photoPath);
     },
   });
-  const show = (...content) => { if (!closed) body.replaceChildren(...content.flat().filter(Boolean)); };
+  // back: what "הקודם" does in this step. Without it the panel closes.
+  const show = (...content) => showStep(null, ...content);
+  const showStep = (back, ...content) => { dialog.goBack = back; if (!closed) body.replaceChildren(...content.flat().filter(Boolean)); };
   const showWaiting = (message) => show(h('p', { class: 'center', role: 'status' }, message));
 
   function showWrite(message) {
@@ -266,12 +268,11 @@ export function openLog({ date, slot, entry = null, file = null, replaces = fals
       draft.estimated = true;
       showItems([{ name: meal.name, amount: 'מנה', calories: meal.calories, protein: meal.protein }], showMeals);
     };
-    show(
+    showStep(() => showWrite(),
       SLOTS.map(({ id, name }) => h('details', {}, h('summary', {}, name),
         h('ul', { class: 'rows' }, state.meals.filter((meal) => meal.meal_type === id).map((meal) =>
           h('li', {}, h('button', { type: 'button', class: 'meal-name', onClick: () => pick(meal) },
-            h('span', { class: 'strong' }, meal.name), h('small', {}, nutrition(meal)))))))),
-      h('button', { type: 'button', class: 'btn second', onClick: () => showWrite() }, 'חזרה'));
+            h('span', { class: 'strong' }, meal.name), h('small', {}, nutrition(meal)))))))));
   }
 
   function showManual() {
@@ -285,8 +286,11 @@ export function openLog({ date, slot, entry = null, file = null, replaces = fals
     });
   }
 
+  // A photo has no step of writing before it
+  const toWriting = () => (draft.photoPath ? null : () => showWrite());
+
   function showAiError(message) {
-    show(
+    showStep(toWriting(),
       h('p', { class: 'error-text', role: 'alert' }, message),
       draft.text && h('p', {}, `כתבת: ${draft.text}`),
       h('button', { type: 'button', class: 'btn', onClick: showManual }, 'הזנה ידנית'),
@@ -302,7 +306,7 @@ export function openLog({ date, slot, entry = null, file = null, replaces = fals
       });
       if (result.question) return showQuestion(result.question);
       draft.estimated = true;
-      return showItems(result.items);
+      return showItems(result.items, toWriting());
     } catch (error) {
       return showAiError(error.message);
     }
@@ -310,7 +314,7 @@ export function openLog({ date, slot, entry = null, file = null, replaces = fals
 
   function showQuestion(question) {
     const input = h('input', { type: 'text', maxlength: '300', required: true });
-    show(h('form', { class: 'stack', onSubmit: (event) => { event.preventDefault(); estimate({ question, answer: input.value.trim() }); } },
+    showStep(toWriting(), h('form', { class: 'stack', onSubmit: (event) => { event.preventDefault(); estimate({ question, answer: input.value.trim() }); } },
       field(question, input),
       h('button', { type: 'submit', class: 'btn' }, 'המשך')),
     h('button', { type: 'button', class: 'btn second', onClick: showManual }, 'הזנה ידנית'));
@@ -418,7 +422,7 @@ export function openLog({ date, slot, entry = null, file = null, replaces = fals
     const photo = draft.photoPath && h('img', { class: 'photo', alt: 'התמונה של הארוחה' });
     if (photo) photoUrl(draft.photoPath).then((url) => { photo.src = url; }, () => photo.remove());
 
-    show(photo, back && h('button', { type: 'button', class: 'btn text', onClick: () => back(rows.map((row) => row.read())) }, 'הקודם'), h('form', { class: 'stack', onSubmit: save },
+    showStep(back && (() => back(rows.map((row) => row.read()))), photo, h('form', { class: 'stack', onSubmit: save },
       draft.estimated && h('p', {}, h('span', { class: 'tag' }, 'הערכה'), ' המספרים משוערים. אפשר לתקן לפני השמירה.'),
       list,
       h('button', { type: 'button', class: 'btn text', onClick: () => addRow(emptyItem()) }, '+ עוד מאכל'),

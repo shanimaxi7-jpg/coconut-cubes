@@ -9,7 +9,7 @@ import { gramsIn, gramsText, gramsWritten, shopGrams, leftText as stockText, put
 import { dishNumbers, isFood } from '../day-plan.js';
 import { boxPicture } from '../food-pictures.js';
 import { KINDS, STATES, edible, freshness, goodUntil, isFrozen, moveTo, shelf, suggestedKeep } from '../kitchen.js';
-import { busy, field, h, icon, numberInput, openSheet, readNumber, redraw, saveFailed, screenHead, toast } from '../ui.js';
+import { busy, field, h, icon, numberInput, openChoices, openFrom, openSheet, readNumber, redraw, saveFailed, screenHead, toast } from '../ui.js';
 import { foodTabs } from './food-tabs.js';
 import { askIfLeft, usesOfAll } from './log.js';
 import { fridgePicture, kitchenPages, pantryPicture, pantryShelves } from './shelves.js';
@@ -121,7 +121,7 @@ function fridge(shop, change) {
   const { names, openProduct, stateOf } = groceries(shop, change);
   const boxes = Object.fromEntries(['cooked', 'thawed', 'frozen'].map((place) => [place, shelf(state.profile.kitchen.items, [place])]));
   return fridgePicture({ ...boxes, cold: names('fridge'), icy: names('freezer') }, (name) => groupOf(shop, name), (item) => box(item, change), openProduct, stateOf, (title, list, view) => {
-    const dialog = openSheet(title, h('div', { class: 'all-food', onClick: (event) => { if (event.target.closest('button')) dialog.close(); } }, list.map(view)));
+    openChoices(title, h('div', { class: 'all-food' }, list.map(view)));
   });
 }
 
@@ -150,6 +150,7 @@ function box(item, change) {
 }
 
 function openItem(item, change) {
+  const again = () => openItem(item, change);
   const act = (label, mutate, message, style) => {
     const button = h('button', { type: 'button', class: style, onClick: () => busy(button, async () => {
       if (await change(mutate)) { dialog.close(); toast(message); }
@@ -166,12 +167,12 @@ function openItem(item, change) {
     h('p', { class: 'strong' }, untilText(item)),
     item.portions > 0 && h('p', {}, [portionsText(item), Number.isFinite(item.calories) && portionNumbers(item)].filter(Boolean).join(' · ')),
     item.recipe && h('p', { class: 'small' }, `מה נכנס: ${item.recipe}`),
-    canEat && h('button', { type: 'button', class: 'btn', onClick: () => { dialog.close(); chooseSlot(item, change); } }, 'אכלתי מנה'),
+    canEat && h('button', { type: 'button', class: 'btn', onClick: () => { dialog.close(); openFrom(again, () => chooseSlot(item, change)); } }, 'אכלתי מנה'),
     isFrozen(item) && h('p', { class: 'small' }, 'במקפיא הזמן הוא לשמירה על הטעם, ולא עניין של בטיחות.'),
     isFrozen(item) && act('הפשרתי', move('thawed'), 'עבר למקרר, והזמן מתחיל עכשיו ✓', 'btn'),
     act('נגמר', (kitchen) => { kitchen.items = kitchen.items.filter(({ id }) => id !== item.id); }, 'הוצאתי מהרשימה ✓', isFrozen(item) || canEat ? 'btn second' : 'btn'),
     item.state === 'cooked' && freshness(item) !== 'over' && act('העברתי למקפיא', move('frozen'), 'עבר למקפיא ✓', 'btn second'),
-    h('button', { type: 'button', class: 'btn text', onClick: () => { dialog.close(); openForm(item, change); } }, 'עריכה')));
+    h('button', { type: 'button', class: 'btn text', onClick: () => { dialog.close(); openFrom(again, () => openForm(item, change)); } }, 'עריכה')));
 }
 
 // ---- Eating a portion ----
@@ -426,7 +427,7 @@ function openForm(item, change, message = null, openOther = null) {
   const dialog = openSheet(item ? 'עריכה' : 'מה נכנס?', h('form', { class: 'stack', onSubmit: save },
     message && h('p', { class: 'strong' }, message),
     choices, field('מה זה', name), portionArea, field('מתי', since), keepArea, button,
-    openOther && h('button', { type: 'button', class: 'btn text', onClick: () => { dialog.close(); openOther(); } }, 'משהו בלי תאריך, כמו ביצים או חלב')));
+    openOther && h('button', { type: 'button', class: 'btn text', onClick: () => { dialog.close(); openFrom(() => openForm(item, change, message, openOther), openOther); } }, 'משהו בלי תאריך, כמו ביצים או חלב')));
 }
 
 // ---- Groceries at home ----
@@ -492,7 +493,7 @@ export function openStock(shop, change, name, more = []) {
   const dialog = openSheet(name, h('div', { class: 'stack' },
     row && h('p', { class: 'strong' }, row.left === null ? 'יש בבית, בלי כמות.' : `נשאר בערך: ${stockText(shop, row)}`),
     SOURCES[row?.from] && h('p', { class: 'small' }, `${SOURCES[row.from]}, ${dateText(row.since)}`),
-    row && !row.isBox && keepLines(shop, change, row, () => { if (dialog.open) { dialog.close(); openStock(shop, change, name, more); } }),
+    row && !row.isBox && keepLines(shop, change, row, () => { if (dialog.open) { dialog.close(); openFrom(dialog.reopen, () => openStock(shop, change, name, more)); } }),
     row?.uses.length > 0 && h('ul', { class: 'list small' }, row.uses.slice(0, 4).map((use) => h('li', {}, `${dateText(use.time)} · ${use.food}: ${gramsText(shop, name, use.grams)}`))),
     !row?.isBox && h('form', { class: 'add-line', onSubmit: correct }, field(label, input), save),
     more.map(act)));

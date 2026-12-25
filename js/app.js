@@ -2,7 +2,7 @@
 import { supabase } from './supabase.js';
 import { ensureWeeks, forget, loadAll, state } from './data.js';
 import { today } from './calc.js';
-import { busy, h, icon } from './ui.js';
+import { busy, h, icon, setScreenBack } from './ui.js';
 import { endSplash } from './splash.js';
 import { startUpdates } from './update.js';
 import { renderLogin, renderFirstWeight } from './screens/login.js';
@@ -47,6 +47,11 @@ const root = document.getElementById('screen');
 const nav = document.getElementById('nav');
 const chatLink = document.getElementById('chat-link');
 chatLink.append(icon('chat'));
+// The screens on the way to this one, when it was opened from another screen and not from the bar
+let trail = [];
+let here = null;
+let fromBar = null;
+let isGoingBack = false;
 let shownDate = null;
 let turn = 0;
 
@@ -66,10 +71,26 @@ function showNav(activeId) {
   const active = SCREENS.find(({ id }) => id === activeId)?.bar;
   nav.replaceChildren(...BAR.map((item) => {
     const content = [h('span', { class: 'nav-icon' }, icon(item.icon)), h('span', {}, item.name)];
-    if (item.id !== 'add') return h('a', { href: `#${item.id}`, 'aria-current': item.id === active ? 'page' : null }, content);
+    if (item.id !== 'add') return h('a', { href: `#${item.id}`, onClick: () => { fromBar = `#${item.id}`; }, 'aria-current': item.id === active ? 'page' : null }, content);
     const button = h('button', { type: 'button', class: 'nav-add', 'aria-label': 'הוספה של אוכל או שתייה', onClick: () => busy(button, () => openAdd(afterAdding)) }, content);
     return button;
   }));
+}
+
+const barOf = (id) => SCREENS.find((screen) => screen.id === id)?.bar;
+
+function followTrail() {
+  const { id } = findScreen();
+  if (fromBar === location.hash) trail = [];
+  else if (isGoingBack || id === trail.at(-1)) trail.pop();
+  // The tabs of the food screens are beside each other, and not one after another
+  else if (here && id !== here && (barOf(id) !== barOf(here) || !barOf(id))) trail.push(here);
+  fromBar = null;
+  isGoingBack = false;
+  here = id;
+  // The chat and the settings are not in the bar, so they always have a way back
+  const back = trail.at(-1) ?? (barOf(id) ? null : SCREENS[0].id);
+  setScreenBack(back && (() => { isGoingBack = true; location.hash = back; }));
 }
 
 async function showScreen({ moveFocus = false } = {}) {
@@ -81,6 +102,7 @@ async function showScreen({ moveFocus = false } = {}) {
     return;
   }
   const screen = findScreen();
+  if (screen.id !== here) followTrail();
   showNav(screen.id);
   try {
     await ensureWeeks();
@@ -130,7 +152,7 @@ startUpdates();
 // Once the picture has scrolled away, the title gets a background of its own
 addEventListener('scroll', () => document.body.classList.toggle('scrolled', scrollY > 24), { passive: true });
 
-addEventListener('hashchange', () => showScreen({ moveFocus: true }));
+addEventListener('hashchange', () => { followTrail(); showScreen({ moveFocus: true }); });
 
 // The phone keeps the page open overnight, so a new day needs a new screen
 document.addEventListener('visibilitychange', () => {

@@ -3,7 +3,7 @@ import { shortDate, today } from '../calc.js';
 import { performances } from '../coach.js';
 import { chart } from '../chart.js';
 import { state, updateDay } from '../data.js';
-import { h, icon, openSheet, row, saveFailed } from '../ui.js';
+import { h, icon, openFrom, openSheet, row, saveFailed } from '../ui.js';
 import { adviceFor, exerciseInfo, exerciseNumbers, openExercise } from './exercise.js';
 
 // The exercises of the plan first, and after them others that were done
@@ -37,7 +37,7 @@ export function strengthCards(draw) {
     const dialog = openSheet('חסר משקל', h('div', { class: 'stack' }, h('p', { class: 'small' }, 'סימנת את התרגילים האלה בלי משקל. לחיצה פותחת, ואפשר להשלים.'),
       h('div', { class: 'lines' }, missed.map(({ info, exercise }) => row({
         lead: picture(info), name: info.name, note: `${shortDate(exercise.date)} · ${exerciseNumbers(exercise)}`,
-        label: `השלמת משקל: ${info.name}, ${shortDate(exercise.date)}`, onClick: () => { dialog.close(); edit(exercise); },
+        label: `השלמת משקל: ${info.name}, ${shortDate(exercise.date)}`, onClick: () => { dialog.close(); openFrom(openMissed, () => edit(exercise)); },
       }, h('span', { class: 'tag', 'aria-hidden': 'true' }, '+ משקל'))))));
   };
   if (!missed.length && !shown.length) {
@@ -65,7 +65,7 @@ function exerciseLine({ exercise, info, done }, edit) {
       h('p', {}, h('strong', {}, next), `. ${advice.reason}`),
       list.length > 1 && chart(list.map((item) => ({ date: item.date, value: value(item) })).reverse(), { name: info.name, unit }),
       h('ul', { class: 'rows' }, done.map((item) => h('li', {},
-        h('button', { type: 'button', class: 'meal-name', 'aria-label': `תיקון: ${info.name}, ${shortDate(item.date)}`, onClick: () => { dialog.close(); edit(item); } }, `${shortDate(item.date)}: ${exerciseNumbers(item)}`))))));
+        h('button', { type: 'button', class: 'meal-name', 'aria-label': `תיקון: ${info.name}, ${shortDate(item.date)}`, onClick: () => { dialog.close(); openFrom(open, () => edit(item)); } }, `${shortDate(item.date)}: ${exerciseNumbers(item)}`))))));
   };
   return row({ lead: picture(info), name: info.name, note: next, onClick: open }, h('strong', {}, `${value(list[0])} ${unit}`), icon('chevron'));
 }

@@ -5,7 +5,7 @@ import { askAi } from '../ai.js';
 import { planDay } from '../day-plan.js';
 import { boxPicture, mealPicture } from '../food-pictures.js';
 import { nutrition, recipe } from '../meal-view.js';
-import { busy, field, h, icon, iconButton, openLive, openSheet, redraw, row, saveFailed, screenHead, toast } from '../ui.js';
+import { busy, field, h, icon, iconButton, openFrom, openLive, openSheet, redraw, row, saveFailed, screenHead, toast } from '../ui.js';
 import { foodTabs } from './food-tabs.js';
 import { openDay } from './history.js';
 import { openSuggestions } from './suggest.js';
@@ -191,7 +191,7 @@ function chooseMeal(date, slot, options, draw, ideas) {
     }
     await draw();
   };
-  const more = ideas && h('button', { type: 'button', class: 'btn second', onClick: () => { dialog.close(); openSuggestions(ideas); } }, 'רעיונות נוספים, גם ממה שיש בבית');
+  const more = ideas && h('button', { type: 'button', class: 'btn second', onClick: () => { dialog.close(); openFrom(() => chooseMeal(date, slot, options, draw, ideas), () => openSuggestions(ideas)); } }, 'רעיונות נוספים, גם ממה שיש בבית');
   const dialog = openSheet(`מה במקום? (${slot.name})`, h('div', { class: 'stack' }, more, h('ul', { class: 'rows' }, options.map((meal) => {
     const button = h('button', { type: 'button', class: 'meal-name', onClick: () => busy(button, () => choose(meal)) },
       h('span', { class: 'strong' }, meal.name), h('small', {}, nutrition(meal)));

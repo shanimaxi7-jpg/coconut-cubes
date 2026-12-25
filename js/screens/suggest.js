@@ -64,7 +64,8 @@ export async function openSuggestions({ day, left, coffee = 0, ready, onSaved })
       const id = crypto.randomUUID();
       const button = h('button', { type: 'button', class: 'btn', onClick: () => busy(button, () => eatMeal(option, id)) }, 'אכלתי את זה');
       redraw(body, h('h3', {}, option.meal.name), h('p', { class: 'small' }, reason(option)), buyButton(option), recipe(option.meal),
-        h('div', { class: 'two' }, button, h('button', { type: 'button', class: 'btn second', onClick: showList }, 'חזרה')));
+        button);
+      dialog.goBack = showList;
     };
     const row = (option) => {
       const { item, meal } = option;
@@ -84,7 +85,11 @@ export async function openSuggestions({ day, left, coffee = 0, ready, onSaved })
       options.length ? h('ul', { class: 'rows' }, options.slice(first[key], first[key] + PAGE).map(row)) : h('p', { class: 'small' }, empty),
       options.length > PAGE && h('button', { type: 'button', class: 'btn text', onClick: () => { first[key] = first[key] + PAGE < options.length ? first[key] + PAGE : 0; showList(); } }, more),
     ];
-    const showList = () => (fits
+    const showList = () => {
+      dialog.goBack = null;
+      drawList();
+    };
+    const drawList = () => (fits
       ? redraw(body,
         h('p', {}, `נשארו לך ${left.toLocaleString('he-IL')} קלוריות להיום${coffee ? `, מתוכן ${coffee} שמורות לקפה` : ''}.`),
         group('home', 'ממה שיש לך ומהתפריט', home, 'עוד ממה שיש לי', 'עוד לא רשום בבית מספיק לארוחה שמתאימה עכשיו.'),
