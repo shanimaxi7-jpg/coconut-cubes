@@ -3,7 +3,7 @@
 // workout.replaced: the workout that was there before, for the way back to the plan.
 import { workoutOfPlan } from './calc.js';
 
-export const OTHER_NAMES = ['ריקוד', 'הליכון', 'הליכה', 'אופניים', 'יוגה', 'פילאטיס', 'שחייה', 'ריצה'];
+export const OTHER_NAMES = ['ריקוד', 'הליכון', 'הליכה', 'אופניים', 'יוגה', 'גלישה', 'פילאטיס', 'שחייה', 'ריצה'];
 
 const EMPTY = { extra: null, extra_done: false, exercises: [], walk: null, yoga: null };
 

@@ -19,7 +19,8 @@ function choice(label, options, onPick, chosen = null) {
 
 // ---- Something else, or something more ----
 
-export function openOther(day, change) {
+// isMore: from the button that adds, so nothing that was planned is replaced unless it is chosen
+export function openOther(day, change, { isMore = false } = {}) {
   const { workout, date } = day;
   const { rotation } = state.profile.workout_plan;
   const isAhead = date > today();
@@ -30,7 +31,7 @@ export function openOther(day, change) {
     workout.extra && { id: 'extra', name: `במקום ${workout.extra}` },
     { id: null, name: 'בנוסף לאימון' },
   ].filter(Boolean);
-  let instead = 'all';
+  let instead = isMore ? null : 'all';
   const button = h('button', { type: 'submit', class: 'btn' }, isAhead ? 'שמירה' : 'שמירה וסימון וי');
   const save = (event) => {
     event.preventDefault();
@@ -40,8 +41,9 @@ export function openOther(day, change) {
       if (await change((next) => addOther(next, other, instead))) dialog.close();
     });
   };
-  const strength = (rotation?.workouts ?? []).filter(({ title }) => title !== workout.title);
-  const dialog = openSheet(isAhead ? 'מה עושים ביום הזה?' : 'מה עשית?', h('div', { class: 'stack' },
+  // A day has one strength workout, so adding one is only for a day of rest
+  const strength = isMore && !isRest(workout) ? [] : (rotation?.workouts ?? []).filter(({ title }) => title !== workout.title);
+  const dialog = openSheet(isMore ? 'מה להוסיף?' : isAhead ? 'מה עושים ביום הזה?' : 'מה עשית?', h('div', { class: 'stack' },
     h('form', { class: 'stack', onSubmit: save },
       choice('סוג הפעילות', OTHER_NAMES.map((id) => ({ id, name: id })), (id) => { name.value = id; }),
       h('div', { class: 'two' }, field('שם', name), field('כמה דקות? (לא חובה)', minutes)),

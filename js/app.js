@@ -5,6 +5,7 @@ import { today } from './calc.js';
 import { busy, h, icon, setScreenBack } from './ui.js';
 import { endSplash } from './splash.js';
 import { startUpdates } from './update.js';
+import { followKeyboard, followTouch } from './keyboard.js';
 import { renderLogin, renderFirstWeight } from './screens/login.js';
 import { renderToday } from './screens/today.js';
 import { celebrateYesterday } from './screens/finish.js';
@@ -16,6 +17,9 @@ import { renderShopping } from './screens/shopping.js';
 import { openAdd } from './screens/add.js';
 import { renderSettings } from './screens/settings.js';
 import { renderChat } from './screens/chat.js';
+
+followKeyboard();
+followTouch();
 
 const SCREENS = [
   { id: 'today', bar: 'today', render: renderToday },

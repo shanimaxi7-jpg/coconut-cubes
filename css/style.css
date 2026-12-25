@@ -39,7 +39,8 @@ small, .small { font-size: 13px; }
 small { color: var(--soft); }
 :focus-visible { outline: 3px solid var(--teal); outline-offset: 2px; }
 [hidden] { display: none !important; }
-#screen:focus { outline: none; }
+#screen:focus, .sheet-head h2:focus { outline: none; }
+.touched :focus-visible:not(input, textarea, select) { outline: none; }
 
 /* ---- Screens ---- */
 .page { max-width: 480px; min-height: 100dvh; margin: 0 auto; background: linear-gradient(var(--cream), var(--peach) 480px, var(--cream) 1100px, var(--peach)); }
@@ -148,6 +149,8 @@ input::placeholder, textarea::placeholder { color: #6B726F; opacity: 1; }
 :is(.row, .day-row) > .icon { width: 16px; height: 16px; color: var(--soft); }
 .title-line { display: flex; align-items: center; gap: 10px; }
 .title-line .grow { display: grid; }
+.title-line .action { display: inline-flex; align-items: center; gap: 4px; }
+.title-line .action .icon { width: 17px; height: 17px; margin: 0; }
 
 /* ---- My day ---- */
 /* It fills one screen between the clock and the bar, and what is left over shows more of the beach */
@@ -188,6 +191,8 @@ input::placeholder, textarea::placeholder { color: #6B726F; opacity: 1; }
 .finish { display: grid; gap: 4px; }
 .logged, .exercise { border-top: 1px solid var(--line); }
 .logged:first-child { border-top: 0; }
+.rest-day { display: flex; align-items: center; gap: 12px; }
+.rest-day .icon { flex: none; width: 30px; height: 30px; color: var(--teal); }
 .meal-row, .logged, .exercise { display: flex; align-items: center; gap: 10px; }
 .logged { flex-wrap: wrap; }
 .logged .meal-name { flex: 1; }
@@ -218,7 +223,11 @@ summary { min-height: 28px; cursor: pointer; font-size: 15px; font-weight: 600; 
 .item-head .field { flex: 1; }
 .total { font-size: 17px; font-weight: 700; }
 .photo { width: 100%; max-height: 220px; object-fit: cover; border-radius: 18px; }
-.sheet { width: 100%; max-width: 480px; max-height: 90dvh; margin: auto auto 0; padding: 14px 16px calc(18px + env(safe-area-inset-bottom)); border: 0; border-radius: 28px 28px 0 0; background: linear-gradient(var(--cream), #FCF0E2); box-shadow: 0 -8px 40px rgb(40 50 60 / 25%); color: var(--ink); overflow-y: auto; }
+.sheet { width: 100%; max-width: 480px; max-height: min(90dvh, var(--visible, 100dvh) - 8px); margin: auto auto var(--keyboard, 0px); padding: 14px 16px calc(18px + env(safe-area-inset-bottom)); border: 0; border-radius: 28px 28px 0 0; background: linear-gradient(var(--cream), #FCF0E2); box-shadow: 0 -8px 40px rgb(40 50 60 / 25%); color: var(--ink); overflow-y: auto; }
+.typing .sheet { padding-bottom: 18px; }
+/* The list gets shorter while searching, and the search stays in its place */
+.typing .sheet:has(input[type="search"]) { height: calc(var(--visible) - 8px); }
+.sheet :is(input, textarea) { scroll-margin: 90px 0 64px; }
 .sheet::backdrop { background: rgb(20 50 60 / 42%); }
 .sheet-head { position: sticky; top: -14px; z-index: 2; display: flex; align-items: start; gap: 8px; margin: -14px -16px 0; padding: 14px 16px 8px; background: linear-gradient(var(--cream) 85%, transparent); }
 /* "הקודם" at the start of every panel, and of a screen that was opened from another one */
@@ -253,7 +262,7 @@ summary { min-height: 28px; cursor: pointer; font-size: 15px; font-weight: 600; 
 .nav-add .nav-icon { width: 38px; height: 38px; margin-top: -6px; border-radius: 50%; background: linear-gradient(#138486, #0A7274); box-shadow: 0 3px 9px rgb(11 122 124 / 35%); color: #fff; }
 .nav-add .icon { stroke-width: 2.6; }
 .nav :focus-visible { outline-offset: -5px; border-radius: 18px; }
-.toast { position: fixed; inset: auto 16px calc(var(--nav) + 12px); width: auto; max-width: 420px; margin: 0 auto; border: 0; padding: 12px 18px; border-radius: 22px; background: #1F4B4D; box-shadow: 0 6px 24px rgb(20 50 60 / 30%); color: #fff; text-align: center; }
+.toast { position: fixed; inset: auto 16px calc(max(var(--nav), var(--keyboard, 0px)) + 12px); width: auto; max-width: 420px; margin: 0 auto; border: 0; padding: 12px 18px; border-radius: 22px; background: #1F4B4D; box-shadow: 0 6px 24px rgb(20 50 60 / 30%); color: #fff; text-align: center; }
 .toast.error { background: var(--red); }
 @media (prefers-reduced-motion: no-preference) {
   .sheet[open] { animation: rise .22s ease-out; }
@@ -352,6 +361,7 @@ summary { min-height: 28px; cursor: pointer; font-size: 15px; font-weight: 600; 
 .changes .off .strong { color: var(--soft); font-weight: 500; text-decoration: line-through; }
 .bubble.ai:has(.proposal) { width: 92%; max-width: 92%; }
 .composer { position: fixed; z-index: 3; inset: auto 0 var(--nav); max-width: 480px; margin: 0 auto !important; padding: 8px; border-radius: 24px 24px 0 0; background: rgb(255 249 241 / 96%); box-shadow: 0 -3px 16px rgb(122 86 45 / 12%); }
+.typing .composer { bottom: var(--keyboard); }
 .composer-row { display: flex; align-items: end; gap: 4px; }
 .composer textarea { flex: 1; min-width: 0; min-height: 44px; max-height: 140px; padding-block: 9px; border-radius: 22px; resize: none; }
 .send, .recording { background: var(--teal); color: #fff; }
@@ -419,7 +429,7 @@ summary { min-height: 28px; cursor: pointer; font-size: 15px; font-weight: 600; 
 .more-food { align-self: end; min-width: 0; min-height: min(44px, 100%); padding: 2px 4px; border: 0; border-radius: 14px; background: rgb(255 250 243 / 92%); box-shadow: 0 1px 5px rgb(74 37 17 / 25%); color: #0A6567; font-size: 13px; font-weight: 700; }
 .thawed-name { position: absolute; top: 53.6%; right: 25%; padding: 0 8px; border-radius: 8px; background: rgb(255 250 243 / 90%); font-size: 11px; font-weight: 600; line-height: 15px; }
 .shelf-note { align-self: center; grid-column: 1 / -1; padding: 6px; border-radius: 14px; background: rgb(255 250 243 / 88%); text-align: center; }
-.all-groceries { position: absolute; top: 95.5%; left: 50%; transform: translate(-50%, -50%); min-height: 44px; padding: 0 12px; border: 0; background: none; color: #fff; font-size: 15px; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; }
+.all-groceries { position: absolute; top: 94.6%; left: 50%; transform: translate(-50%, -50%); min-height: 44px; padding: 0 12px; border: 0; background: none; color: #fff; font-size: 15px; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; }
 .all-groceries:disabled { opacity: 1; text-decoration: none; }
 .all-food { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; }
 .all-food > button { position: relative; display: grid; grid-template-rows: 62px auto; justify-items: center; gap: 4px; min-width: 0; padding: 8px 4px; border: 1px solid #fff; border-radius: 18px; background: #fffdf9; box-shadow: var(--shadow); font-size: 14px; line-height: 1.25; text-align: center; }

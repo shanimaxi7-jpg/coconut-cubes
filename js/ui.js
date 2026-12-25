@@ -141,7 +141,7 @@ export async function openFrom(reopen, open) {
 
 // A panel that slides up from the bottom. "הקודם" goes one step back: a panel with a few steps sets dialog.goBack.
 export function openSheet(title, content, { onClose } = {}) {
-  const heading = h('h2', { id: `sheet-title-${fieldId += 1}` }, title);
+  const heading = h('h2', { id: `sheet-title-${fieldId += 1}`, tabindex: '-1' }, title);
   const dialog = h('dialog', { class: 'sheet', 'aria-labelledby': heading.id });
   dialog.reopen = cameFrom;
   cameFrom = null;
@@ -154,6 +154,8 @@ export function openSheet(title, content, { onClose } = {}) {
   dialog.addEventListener('close', () => { dialog.remove(); onClose?.(); });
   document.body.append(dialog);
   dialog.showModal();
+  // Otherwise the first button gets the focus, and looks as if it was chosen
+  heading.focus({ preventScroll: true });
   return dialog;
 }
 

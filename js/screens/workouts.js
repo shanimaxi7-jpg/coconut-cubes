@@ -38,7 +38,7 @@ export async function renderWorkouts() {
     const { workout } = day;
     const option = (text, onClick) => h('button', { type: 'button', class: 'btn second', onClick }, text);
     const buttons = workout.skipped ? [] : [
-      option(isRest(workout) ? (locked ? 'להוסיף אימון' : 'בכל זאת התאמנתי') : locked ? 'לעשות משהו אחר' : 'עשיתי משהו אחר', () => openOther(day, change)),
+      !isRest(workout) && option(locked ? 'לעשות משהו אחר' : 'עשיתי משהו אחר', () => openOther(day, change)),
       workout.type === 'strength' && option('להוסיף או למחוק תרגיל', () => openExerciseList(() => shown, change)),
       !isRest(workout) && !locked && option('לא הרגשתי טוב, לא התאמנתי', () => change((next) => { next.workout.skipped = 'sick'; })),
       date <= now && moveButton(day, draw),
@@ -55,9 +55,10 @@ export async function renderWorkouts() {
       dayTiles(await Promise.all(planDays(start, state.profile.start_date).map((other) => getDay(other))), date, (next) => { selected = next; draw(); }),
       h('div', { class: 'title-line' },
         h('div', { class: 'grow' }, h('h2', {}, workoutName(day.workout)),
-          h('small', {}, [dayName(date), !workout.skipped && exercisesDone(workout), locked && 'התוכנית'].filter(Boolean).join(' · '))),
+          h('small', {}, [dayName(date), !workout.skipped && exercisesDone(workout)?.replace(' תרגילים', ''), locked && 'התוכנית'].filter(Boolean).join(' · '))),
+        !workout.skipped && h('button', { type: 'button', class: 'action', 'aria-label': 'להוסיף פעילות', onClick: () => openOther(day, change, { isMore: true }) }, icon('plus'), 'להוסיף'),
         buttons.length > 0 && h('button', { type: 'button', class: 'action', onClick: () => openChoices('שינוי באימון', h('div', { class: 'stack' }, buttons)) }, 'שינוי')),
-      workout.skipped ? skippedCard(day, change, draw) : !isRest(workout) && h('section', { class: 'card lines' }, workoutRows(day, change, locked)),
+      workout.skipped ? skippedCard(day, change, draw) : isRest(workout) ? restCard() : h('section', { class: 'card lines' }, workoutRows(day, change, locked)),
       more.length > 0 && h('section', { class: 'card lines' }, more));
     shown = day;
     refresh();
@@ -68,13 +69,15 @@ export async function renderWorkouts() {
 }
 
 const isRest = ({ type }) => !type || type === 'rest';
-const workoutName = (workout) => (isRest(workout) ? 'מנוחה' : workout.title);
+const workoutName = (workout) => (isRest(workout) ? 'יום מנוחה' : workout.title);
 const workoutIcon = (workout) => (isRest(workout) || workout.skipped ? 'rest' : workout.type === 'strength' ? 'dumbbell' : 'walk');
 
 // The week, with what each day has
 const dayTiles = (days, date, onPick) => h('div', { class: 'day-tiles', role: 'group', 'aria-label': 'בחירת יום' }, days.map((day) =>
   h('button', { type: 'button', 'aria-pressed': String(day.date === date), 'aria-label': `יום ${DAY_NAMES[weekday(day.date)]}`, onClick: () => onPick(day.date) },
     icon(workoutIcon(day.workout)), h('span', {}, DAY_LETTERS[weekday(day.date)]))));
+
+const restCard = () => h('section', { class: 'card rest-day' }, icon('rest'), h('p', {}, h('strong', {}, 'יום לנוח. '), 'גם המנוחה היא חלק מהתוכנית.'));
 
 // A day of not feeling well. It does not count as missed, and nothing moves by itself.
 const skippedCard = (day, change, draw) => h('section', { class: 'card stack' },
@@ -99,7 +102,7 @@ export function workoutLine(day) {
     ...activitiesOn(plan, day.date).map(({ id, name, optional }) => `${name}${day.activities[id]?.done ? ' ✓' : optional ? ' (רשות)' : ''}`),
     isPhysio && `פיזיותרפיה${physioDone(day, plan.physio) ? ' ✓' : ''}`,
   ].filter(Boolean).join(' · ');
-  return row({ lead: icon(workoutIcon(workout)), name: isRest(workout) ? 'היום מנוחה' : workout.title, note, href: '#workouts', label: `האימון של היום: ${workoutName(workout)}. ${note}` },
+  return row({ lead: icon(workoutIcon(workout)), name: workoutName(workout), note, href: '#workouts', label: `האימון של היום: ${workoutName(workout)}. ${note}` },
     workoutDone(workout) ? h('span', { class: 'flower' }) : icon('chevron'));
 }
 
