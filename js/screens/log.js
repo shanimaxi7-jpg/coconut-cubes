@@ -27,7 +27,7 @@ function foodRow(item, { byHand, byItself, boxes, isNew, onChange, onEstimate, o
   const calories = numberInput(item.calories, { max: '5000', required: !byItself });
   const protein = numberInput(item.protein, { max: '500' });
   const note = h('div', { class: 'stack small-gap', 'aria-live': 'polite' });
-  const again = h('button', { type: 'button', class: 'btn text', onClick: () => busy(again, () => estimate()) }, 'חישוב מחדש');
+  const again = h('button', { type: 'button', class: 'btn text', onClick: () => busy(again, () => estimate(null, true)) }, 'חישוב מחדש');
   const isEmpty = () => readNumber(calories) === null;
   const say = (...content) => {
     redraw(note, ...content);
@@ -126,28 +126,33 @@ function foodRow(item, { byHand, byItself, boxes, isNew, onChange, onEstimate, o
     return pending;
   };
 
+  // noQuestion: the button was pressed, so numbers are expected even when the amount is not exact.
   // Returns whether the row is ready to be saved. After a failure the next save keeps the numbers as they are.
-  const estimate = async (clarification = null) => {
+  const estimate = async (clarification = null, noQuestion = false) => {
     const food = read();
     cancel();
     const mine = run;
     if (!food.name) { say(h('small', { class: 'error-text' }, 'צריך לכתוב קודם מה אכלת.')); return false; }
     say(h('small', {}, 'רגע, מחשב...'));
     try {
-      const result = await askAi('estimate_text', { text: [food.name, food.amount].filter(Boolean).join(', '), clarification });
+      const result = await askAi('estimate_text', { text: [food.name, food.amount].filter(Boolean).join(', '), clarification, no_question: noQuestion });
       if (mine !== run) return true;
       if (result.question) {
         const answer = h('input', { type: 'text', maxlength: '300' });
         const next = h('button', { type: 'button', class: 'btn second', onClick: () => { if (answer.value.trim()) busy(next, () => estimate({ question: result.question, answer: answer.value.trim() })); } }, 'המשך');
         gaveUp = true;
         isAsking = true;
-        say(field(result.question, answer), next);
+        const without = h('button', { type: 'button', class: 'btn text', onClick: () => busy(without, () => estimate(null, true)) }, 'להעריך בלי לענות');
+        say(h('small', {}, 'המספרים עוד לא השתנו. חסר פרט אחד:'), field(result.question, answer), next, !noQuestion && without);
         return false;
       }
       const own = kept && base.calories !== null && { calories: base.calories, protein: base.protein };
       typed = false;
       kept = false;
-      setNumbers(sumItems(result.items));
+      const fresh = sumItems(result.items);
+      // Calories that were typed without protein go back alone, and the new protein stays
+      if (own && !own.protein) own.protein = fresh.protein;
+      setNumbers(fresh);
       base = { ...read(), name: food.name, amount: food.amount, uses: usesOfAll(result.items) };
       say(h('small', {}, 'המספרים חושבו מחדש.'), own && h('button', { type: 'button', class: 'btn text', onClick: () => { setNumbers(own); numbersTyped(); } }, `להחזיר ל-${own.calories} קלוריות`));
       onEstimate();

@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { addDays, today, menuForDate, workoutForDate } from '../js/calc.js';
 import { hasDairy, readChat, readEstimate, readPurchase, readSuggestion, readSweet, readTranscript } from './_answer.js';
 import { caloriesForMeal, caloriesLeft, describeDay, describeExercises, describeKitchen, describeRules } from './_context.js';
-import { CALORIES_RETRY, DAIRY_RETRY, FINAL_ANSWER_RULE, PROMPTS, SCHEMAS } from './_prompt.js';
+import { CALORIES_RETRY, DAIRY_RETRY, FINAL_ANSWER_RULE, NO_QUESTION_RULE, PROMPTS, SCHEMAS } from './_prompt.js';
 
 const SUPABASE_URL = 'https://gnaxchyykudlgqgndyne.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_tBzzuOf0NTILpjjMRwPqaw_UJ-fCgLh';
@@ -83,13 +83,13 @@ async function answer(req) {
 
 // ---- The actions ----
 
-async function estimate(model, { text, filePath, clarification }, token) {
+async function estimate(model, { text, filePath, clarification, noQuestion }, token) {
   const request = [
     text ? `תיאור: ${text}` : 'אין תיאור בכתב, יש רק תמונה.',
     clarification && `שאלת הבהרה: ${clarification.question}\nתשובה: ${clarification.answer}`,
   ].filter(Boolean).join('\n');
   const file = filePath && await readFile(filePath, token);
-  return readEstimate(await model(request, file, clarification ? FINAL_ANSWER_RULE : ''), Boolean(clarification));
+  return readEstimate(await model(request, file, clarification ? FINAL_ANSWER_RULE : noQuestion ? NO_QUESTION_RULE : ''), Boolean(clarification));
 }
 
 async function suggestMeal(model, { text, slot, date, quick }, data) {
@@ -138,7 +138,7 @@ async function chat(model, { text, filePath }, data, token) {
 // ---- Input ----
 
 function readInput(body, userId) {
-  const { action, text = '', photo_path: photoPath = null, photo_paths: photoPaths = null, voice_path: voicePath = null, clarification = null, slot = null, date = null, quick = null } = body ?? {};
+  const { action, text = '', photo_path: photoPath = null, photo_paths: photoPaths = null, voice_path: voicePath = null, clarification = null, slot = null, date = null, quick = null, no_question: noQuestion = false } = body ?? {};
   const bad = new UserError(400, 'הבקשה לא תקינה.');
   if (typeof action !== 'string' || !Object.hasOwn(ACTIONS, action) || typeof text !== 'string' || text.length > (action === 'read_purchase' ? MAX_LIST : MAX_TEXT)) throw bad;
   if (photoPath !== null && !isOwnFile(photoPath, userId, 'photos', 'jpg')) throw bad;
@@ -156,7 +156,7 @@ function readInput(body, userId) {
     if (typeof question !== 'string' || typeof reply !== 'string' || question.length > MAX_ANSWER || reply.length > MAX_ANSWER) throw bad;
   }
   const filePath = { estimate_photo: photoPath, chat: photoPath, transcribe: voicePath, read_purchase: photoPaths }[action] ?? null;
-  return { action, text: text.trim(), filePath, clarification, slot, date, quick };
+  return { action, text: text.trim(), filePath, clarification, slot, date, quick, noQuestion: noQuestion === true };
 }
 
 const UUID = '[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}';
