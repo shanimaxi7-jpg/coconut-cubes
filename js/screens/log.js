@@ -142,8 +142,7 @@ function foodRow(item, { byHand, byItself, boxes, isNew, onChange, onEstimate, o
         const next = h('button', { type: 'button', class: 'btn second', onClick: () => { if (answer.value.trim()) busy(next, () => estimate({ question: result.question, answer: answer.value.trim() })); } }, 'המשך');
         gaveUp = true;
         isAsking = true;
-        const without = h('button', { type: 'button', class: 'btn text', onClick: () => busy(without, () => estimate(null, true)) }, 'להעריך בלי לענות');
-        say(h('small', {}, 'המספרים עוד לא השתנו. חסר פרט אחד:'), field(result.question, answer), next, !noQuestion && without);
+        say(h('small', {}, 'המספרים עוד לא השתנו. חסר פרט אחד. בלי לענות אפשר ללחוץ על "חישוב מחדש".'), field(result.question, answer), next);
         return false;
       }
       const own = kept && base.calories !== null && { calories: base.calories, protein: base.protein };
