@@ -357,7 +357,9 @@ export function lastPhysio(history, id, beforeDate) {
 export const physioDone = (row, physio) => Boolean(physio) && physio.exercises.every(({ id }) => row.physio?.[id]?.done);
 
 // physio.days are fixed weekdays, also when the workouts of two days are swapped
-export const physioDates = (start, physio, planStart) => planDays(start, planStart).filter((date) => physio.days.includes(weekday(date)));
+// physio.earlier: { until, days }, the weekdays before the plan changed, so past weeks stay as they were
+export const physioDates = (start, { days, earlier }, planStart) => planDays(start, planStart)
+  .filter((date) => (earlier && date < earlier.until ? earlier.days : days).includes(weekday(date)));
 
 export const weekPhysio = (rows, start, physio) =>
   rows.filter((row) => row.date >= start && row.date <= addDays(start, 6) && physioDone(row, physio)).length;
