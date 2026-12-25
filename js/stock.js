@@ -73,7 +73,7 @@ const rounded = (uses) => uses.map(({ name, grams }) => ({ name, grams: Math.rou
 
 // Like the units of the shopping list
 export function usesOfMeal(shop, meal, times = 1) {
-  return meal.ingredients.map(({ item, amount, unit }) => {
+  return meal.ingredients.filter(({ box }) => !box).map(({ item, amount, unit }) => {
     const { name } = ingredientName(shop, item);
     const product = productNamed(shop, name);
     const unitGrams = unit === 'גרם' || unit === 'מ"ל' ? 1 : MEASURES[unit] ?? product?.piece;

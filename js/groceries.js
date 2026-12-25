@@ -147,7 +147,9 @@ export function shoppingList(menus, meals, shop, kitchen, stock) {
   const home = new Map(stock.map((row) => [row.name, row]));
   const items = new Map();
   for (const { id } of menus.flatMap((menu) => Object.values(menu))) {
-    for (const { item, amount, unit } of meals.find((meal) => meal.id === id)?.ingredients ?? []) {
+    for (const { item, amount, unit, box } of meals.find((meal) => meal.id === id)?.ingredients ?? []) {
+      // It is already cooked, in the fridge
+      if (box) continue;
       const plain = plainName(item);
       const product = findProduct(shop, plain);
       const name = product?.name ?? plain;

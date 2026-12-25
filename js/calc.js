@@ -230,6 +230,10 @@ export const isForTomorrow = (day, after, slot, meals) => sameMeal(day, after, s
 
 // Dairy is offered only when a meal is replaced. It never enters a weekly menu by itself.
 export const ONLY_BY_CHOICE = 'חלבי';
+// A meal that was put together from dishes in the fridge has their ids: { item, amount, unit, box, calories, protein }.
+// It belongs to one day, so it is never offered for another one.
+export const boxesOfMeal = (meal) => (meal?.ingredients ?? []).map(({ box }) => box).filter(Boolean);
+export const isAutomatic = (meal) => !meal.tags.includes(ONLY_BY_CHOICE) && !boxesOfMeal(meal).length;
 
 // Two weeks are always ready. The previous week stays only for comparison.
 export function planWeeks(menuPlan, meals, targets, date) {
@@ -238,7 +242,7 @@ export function planWeeks(menuPlan, meals, targets, date) {
   for (const start of [addDays(current, -7), current, addDays(current, 7)]) {
     if (menuPlan[start]) plan[start] = menuPlan[start];
     else if (start >= current) {
-      const week = buildWeek(meals.filter((meal) => !meal.tags.includes(ONLY_BY_CHOICE)), targets, plan[addDays(start, -7)]);
+      const week = buildWeek(meals.filter(isAutomatic), targets, plan[addDays(start, -7)]);
       if (week) plan[start] = week;
     }
   }
@@ -266,7 +270,7 @@ export const matchesFilters = (meal, filters) => filters.every((filter) => meal.
 // Other meals of the same type, up to 50 calories apart. Meals that are not in the week come first.
 export function findReplacements(meals, current, slot, filters, weekIds) {
   const inWeek = (meal) => Number(weekIds.includes(meal.id));
-  return meals.filter((meal) => meal.meal_type === slot && meal.id !== current.id
+  return meals.filter((meal) => meal.meal_type === slot && meal.id !== current.id && !boxesOfMeal(meal).length
     && Math.abs(meal.calories - current.calories) <= SIMILAR_CALORIES && matchesFilters(meal, filters))
     .sort((a, b) => inWeek(a) - inWeek(b) || a.name.localeCompare(b.name, 'he'));
 }

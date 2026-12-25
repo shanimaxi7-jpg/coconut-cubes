@@ -9,7 +9,7 @@ import { nutrition, recipe } from '../meal-view.js';
 import { MAX_SECONDS, canRecord, startRecording } from '../voice.js';
 import { busy, h, icon, iconButton, saveFailed, screenHead, toast } from '../ui.js';
 import { exerciseNumbers, performed } from './exercise.js';
-import { askIfLeft } from './log.js';
+import { askWhatIsLeft } from './left.js';
 
 const slotName = (id) => SLOTS.find((slot) => slot.id === id).name;
 const dayTitle = (date) => (date === today() ? 'היום' : `יום ${DAY_NAMES[weekday(date)]}, ${shortDate(date)}`);
@@ -80,12 +80,12 @@ export async function renderChat() {
       await draw();
     });
     const approve = h('button', { type: 'button', class: 'btn', disabled: !chosen.length, onClick: () => act(approve, async () => {
-      const open = await saveRows({ id: message.id, date }, chosen.map(({ row }) => row), context, (day, undo) => {
+      const boxIds = await saveRows({ id: message.id, date }, chosen.map(({ row }) => row), context, (day, undo) => {
         const found = day.chat.find((item) => item.id === message.id);
         Object.assign(found, { status: 'approved', undo, saved: chosen.map(({ title }) => title) });
       });
       toast('נשמר ✓');
-      if (open) askIfLeft(open);
+      await askWhatIsLeft(boxIds);
     }) }, 'לשמור');
     const reject = h('button', { type: 'button', class: 'btn cancel', onClick: () => act(reject, () => updateDay(date, (day) => { day.chat.find((item) => item.id === message.id).status = 'rejected'; })) }, 'ביטול');
     return h('div', { class: 'proposal stack small-gap' },

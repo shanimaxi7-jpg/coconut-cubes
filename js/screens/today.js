@@ -1,15 +1,16 @@
-import { DAY_NAMES, DRINK, EXTRA, NIGHT, SLOTS, addDays, addEntry, byTime, coffeeRoom, dayTotals, daysBetween, isLateNight, isReplaced, isSkipped, progress, shortDate, sumItems, timeOn, timeText, today, weekday, weightProgress } from '../calc.js';
-import { endingNow, currentWeight, removeFile, state, updateDay, updateKitchen } from '../data.js';
+import { DAY_NAMES, DRINK, EXTRA, NIGHT, SLOTS, addDays, addEntry, boxesOfMeal, byTime, coffeeRoom, dayTotals, daysBetween, isLateNight, isReplaced, isSkipped, progress, shortDate, sumItems, timeOn, timeText, today, weekday, weightProgress } from '../calc.js';
+import { endingNow, currentWeight, loadShop, removeFile, state, updateDay, updateKitchen } from '../data.js';
 import { nextSlot } from '../day-plan.js';
 import { mealPicture } from '../food-pictures.js';
 import { nutrition } from '../meal-view.js';
 import { bar, busy, checkbox, field, h, icon, iconButton, openLive, openSheet, redraw, ring, row, saveFailed, screenHead, toast } from '../ui.js';
 import { returnPortion, urgentItems } from '../kitchen.js';
 import { isUnsafe } from '../keeping.js';
-import { hasBox } from '../from-fridge.js';
+import { hasBox, takeFrom } from '../from-fridge.js';
 import { eatDish, keepText, leftText, openPortions, untilText } from './kitchen.js';
 import { drinksLine, drinksPanel } from './drinks.js';
 import { finishCard } from './finish.js';
+import { askWhatIsLeft, dishesToAsk, leftLine } from './left.js';
 import { openLog, takeBoxes } from './log.js';
 import { cookingOn, isReady, openMeal, optionName, optionPicture, planToday, swapButton } from './menu.js';
 import { workoutLine } from './workouts.js';
@@ -24,9 +25,9 @@ export async function renderToday() {
   const draw = async () => {
     const found = await cookingOn(date);
     const { day, cooking } = found;
-    const plan = await planToday(found);
+    const [plan, shop] = await Promise.all([planToday(found), loadShop()]);
     const next = SLOTS.find(({ id }) => id === nextSlot(day));
-    const context = { day, plan, cooking, change, draw };
+    const context = { day, plan, cooking, shop, change, draw };
     redraw(screen,
       screenHead('היום שלי'),
       numbers(day, date),
@@ -34,7 +35,7 @@ export async function renderToday() {
         SLOTS.map((slot) => mealTile(day, slot, plan[slot.id], () => open(slot.name, (now, close) => mealDetails(now, slot, close))))),
       next && plan[next.id] && nextMeal(context, next, () => open(next.name, (now, close) => mealDetails(now, next, close))),
       h('section', { class: 'card lines' },
-        drinksLine(day, change, () => open('שתייה', (now) => drinksPanel(now.day, change, draw, (entry) => loggedEntry(now.day, entry, change, draw)))),
+        drinksLine(day, change, () => open('שתייה', (now) => drinksPanel(now.day, change, draw, (entry) => loggedEntry(now, entry)))),
         workoutLine(day),
         moreMealsLine(day, () => open('עוד ארוחות', moreMeals)),
         fridgeLine(plan)),
@@ -100,11 +101,13 @@ function reasonOf(option, cooking) {
 // Eats what is suggested. A meal that replaced the one of the menu enters the menu of the day, so the day stays true.
 async function eatSuggested({ day, change, draw }, slot, option) {
   if (option.type === 'fridge') {
-    const done = await eatDish(day.date, slot.id, option.item);
+    const done = await eatDish(day.date, slot.id, option.item, { onAnswered: draw });
     await draw();
     return done;
   }
   const meal = option.meal ?? option;
+  const whole = state.meals.find(({ id }) => id === meal.id);
+  if (boxesOfMeal(whole).length) return eatFromFridge({ day, change, draw }, slot, whole);
   return change((next) => {
     if (option.meal) next.menu[slot.id] = { id: meal.id, name: meal.name, calories: meal.calories, protein: meal.protein, chosen: true };
     next.food_log = addEntry(next.food_log, {
@@ -112,6 +115,20 @@ async function eatSuggested({ day, change, draw }, slot, option) {
       items: [{ name: meal.name, amount: 'מנה', calories: meal.calories, protein: meal.protein }],
     });
   });
+}
+
+// A meal of dishes from the fridge is saved as foods, so each one can be corrected and leaves the fridge
+async function eatFromFridge({ change, draw }, slot, meal) {
+  const items = meal.ingredients.map(({ item: name, amount, unit, calories, protein, box: id }) => {
+    const box = id && state.profile.kitchen.items.find((other) => other.id === id);
+    return { name, amount: `${amount} ${unit}`, calories, protein, ...(box && { box: takeFrom(box) }) };
+  });
+  const entry = { id: crypto.randomUUID(), slot: slot.id, source: 'text', items, place: 'home', estimated: true, free_meal: false, photo_path: null, time: new Date().toISOString() };
+  if (!await change((next) => { next.food_log = addEntry(next.food_log, entry); })) return false;
+  await takeBoxes([], items);
+  await draw();
+  await askWhatIsLeft(items.map(({ box }) => box?.id), draw);
+  return true;
 }
 
 // One tap goes back to the meal of the menu, and it stays
@@ -161,10 +178,10 @@ function mealDetails(context, slot, close) {
   const tick = entries.find((entry) => entry.source === 'menu');
   const replaced = isReplaced(day.food_log, slot.id);
   const isFree = entries.some((entry) => entry.free_meal);
-  const list = own.map((entry) => loggedEntry(day, entry, change, draw));
+  const list = own.map((entry) => loggedEntry(context, entry));
   const free = weekday(day.date) === 6 && freeMeal(day, slot, isFree, change);
 
-  const log = (file = null) => openLog({ date: day.date, slot: slot.id, file, replaces: Boolean(tick) && !replaced, onSaved: draw });
+  const log = (file = null) => openLog({ date: day.date, slot: slot.id, file, replaces: Boolean(tick) && !replaced, inPanel: true, onSaved: draw });
   const picker = h('input', {
     type: 'file', accept: 'image/*', hidden: true,
     onChange: () => { if (picker.files[0]) log(picker.files[0]); picker.value = ''; },
@@ -172,7 +189,7 @@ function mealDetails(context, slot, close) {
   const addButtons = (more) => h('div', { class: 'actions' },
     action(more ? 'להוסיף עוד' : 'לכתוב', more ? `להוסיף עוד, ${slot.name}` : `לכתוב מה אכלתי, ${slot.name}`, () => log()),
     action('לצלם', `לצלם מה אכלתי, ${slot.name}`, () => picker.click()), picker,
-    action('מהמקרר', `מהמקרר, ${slot.name}`, () => openPortions(day.date, slot, draw)));
+    action('מהמקרר', `מהמקרר, ${slot.name}`, () => openPortions(day.date, slot, draw, { inPanel: true })));
 
   if (isSkipped(day.food_log, slot.id)) {
     return [h('p', {}, 'לא אכלתי'), h('button', { type: 'button', class: 'btn second', 'aria-label': `ביטול הדילוג, ${slot.name}`, onClick: () => change((next) => { next.food_log = next.food_log.filter((entry) => entry.slot !== slot.id || entry.source !== 'skipped'); }) }, 'ביטול'), list];
@@ -230,10 +247,11 @@ function moreMealsLine(day, open) {
   return row({ lead: icon('menu'), name: 'עוד ארוחות', note, onClick: open }, icon('chevron'));
 }
 
-function moreMeals({ day, change, draw }) {
+function moreMeals(context) {
+  const { day } = context;
   const entries = day.food_log.filter(isMore).sort(byTime);
   return entries.length ? [EXTRA, NIGHT].map((slot) => ({ slot, list: entries.filter((entry) => entry.slot === slot.id) })).filter(({ list }) => list.length)
-    .map(({ slot, list }) => h('section', {}, h('h3', {}, slot.name), list.map((entry) => loggedEntry(day, entry, change, draw)))) : null;
+    .map(({ slot, list }) => h('section', {}, h('h3', {}, slot.name), list.map((entry) => loggedEntry(context, entry)))) : null;
 }
 
 // Food in the fridge that is close to its limit or past it, and is not suggested for a meal
@@ -268,7 +286,7 @@ function timeButton(day, entry, name, change) {
   return h('button', { type: 'button', class: 'btn text', 'aria-label': `${name}, נאכל בשעה ${text}. שינוי השעה`, onClick: edit }, text);
 }
 
-function loggedEntry(day, entry, change, draw) {
+function loggedEntry({ day, shop, change, draw }, entry) {
   const sum = sumItems(entry.items);
   const names = entry.items.map((item) => item.name).join(', ');
   const remove = async () => {
@@ -297,10 +315,11 @@ function loggedEntry(day, entry, change, draw) {
   const image = entry.slot !== DRINK.id && names && mealPicture(entry.items[0].name);
   return h('div', { class: 'logged' },
     image && h('img', { class: 'small-picture', src: image, alt: '' }),
-    h('button', { type: 'button', class: 'meal-name', 'aria-label': `תיקון: ${names}`, onClick: () => openLog({ date: day.date, slot: entry.slot, entry, onSaved: draw }) },
+    h('button', { type: 'button', class: 'meal-name', 'aria-label': `תיקון: ${names}`, onClick: () => openLog({ date: day.date, slot: entry.slot, entry, inPanel: true, onSaved: draw }) },
       h('span', {}, names),
       h('small', {}, `${sum.calories} קלוריות · ${sum.protein} גרם חלבון · ${entry.place === 'out' ? 'בחוץ' : 'בבית'} `, entry.estimated && h('span', { class: 'tag' }, 'הערכה'))),
     hasBox(entry.items) && h('button', { type: 'button', class: 'btn text from-fridge', 'aria-label': `ירד מהמקרר: ${boxNames}. לחזור בי`, onClick: unlink }, `ירד מהמקרר: ${boxNames} ✕`),
+    dishesToAsk(shop, entry).map((item) => leftLine(item, draw)),
     timeButton(day, entry, names, change),
     iconButton('trash', `מחיקה: ${names}`, () => {
       const dialog = openSheet('למחוק את הרישום?', h('div', { class: 'stack' }, h('p', {}, names),

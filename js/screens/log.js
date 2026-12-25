@@ -1,12 +1,12 @@
 // The panel for logging food: writing, photo, estimate card, correction and manual entry
 import { DAY_NAMES, DRINK, EXTRA, NIGHT, SLOTS, addEntry, isLateNight, nightDays, shortDate, slotName, sumItems, timeOn, timeText, weekday } from '../calc.js';
-import { loadShop, photoUrl, removeFile, state, updateDay, updateKitchen, uploadPhoto } from '../data.js';
-import { isDish } from '../day-plan.js';
+import { photoUrl, removeFile, state, updateDay, updateKitchen, uploadPhoto } from '../data.js';
 import { boxText, clearMatch, fridgeMatches, hasBox, moveBoxes, takeFrom } from '../from-fridge.js';
 import { askAi, shrinkPhoto } from '../ai.js';
 import { timesMore } from '../amounts.js';
 import { nutrition } from '../meal-view.js';
 import { busy, field, h, iconButton, numberInput, openSheet, readNumber, redraw, saveFailed, toast } from '../ui.js';
+import { askWhatIsLeft } from './left.js';
 
 // Null when the assistant did not say it, and then it is worked out from the name
 export const usesOfAll = (items) => (items.some((item) => item.uses) ? items.flatMap((item) => item.uses ?? []) : undefined);
@@ -197,34 +197,15 @@ function foodRow(item, { byHand, byItself, boxes, isNew, onChange, onEstimate, o
 // The dishes of a meal leave the fridge when it is saved, and come back when it is corrected or deleted
 export async function takeBoxes(before, after) {
   try {
-    const shop = await loadShop();
     await updateKitchen((kitchen) => moveBoxes(kitchen, before, after));
-    const old = new Set(before.map(({ box }) => box?.id));
-    const open = after.map(({ box }) => box).find((box) => box?.taken === 0 && !old.has(box.id));
-    const item = open && state.profile.kitchen.items.find(({ id }) => id === open.id);
-    if (item && isDish(shop, item)) askIfLeft(item);
   } catch (error) {
     console.error(error);
     saveFailed('המקרר');
   }
 }
 
-// Without a count of the portions only Shani knows if something is left
-export function askIfLeft(item) {
-  const button = h('button', { type: 'button', class: 'btn second', onClick: () => busy(button, async () => {
-    try {
-      await updateKitchen((kitchen) => { kitchen.items = kitchen.items.filter(({ id }) => id !== item.id); });
-      dialog.close();
-    } catch (error) {
-      console.error(error);
-      saveFailed();
-    }
-  }) }, 'נגמר');
-  const dialog = openSheet(`נשאר עוד ${item.name}?`, h('div', { class: 'two' },
-    h('button', { type: 'button', class: 'btn', onClick: () => dialog.close() }, 'נשאר'), button));
-}
-
-export function openLog({ date, slot, entry = null, file = null, replaces = false, onSaved }) {
+// inPanel: it was opened from the panel of the meal, which shows by itself what to ask about the fridge
+export function openLog({ date, slot, entry = null, file = null, replaces = false, inPanel = false, onSaved }) {
   // photoPath is a photo that is already uploaded. It is deleted if the panel closes without saving.
   const draft = {
     text: '', place: entry?.place ?? 'home', source: entry?.source ?? 'text',
@@ -411,6 +392,7 @@ export function openLog({ date, slot, entry = null, file = null, replaces = fals
           toast(`נשמר${day === date ? '' : ` ליום ${DAY_NAMES[weekday(day)]}`} ✓ ${Math.round(sumItems(fields.items).calories)} קלוריות`);
           if (hasBox(entry?.items ?? []) || hasBox(fields.items)) await takeBoxes(entry?.items ?? [], fields.items);
           onSaved();
+          if (!inPanel) await askWhatIsLeft(fields.items.map(({ box }) => box?.id), onSaved);
         } catch (error) {
           console.error(error);
           if (draft.saved) onSaved();

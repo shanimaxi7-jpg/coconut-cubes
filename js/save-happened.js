@@ -2,7 +2,6 @@
 // connection without counting twice.
 import { today } from './calc.js';
 import { addMeal, getDay, readyKitchen, setMeal, state, stockNow, syncGoal, updateDay, updateKitchen } from './data.js';
-import { isDish } from './day-plan.js';
 import { hasBox, linkClear } from './from-fridge.js';
 import { applyToDay, applyToKitchen, atHome, differences, fieldsOf, isKitchen, takeBack } from './happened.js';
 import { setWorkout } from './workout-edit.js';
@@ -33,7 +32,7 @@ async function changeDay(date, rows, context, items, now, also = () => {}) {
 }
 
 // mark: writes on the message, in the same save as the food of today. It gets the day and what is needed to take it back.
-// Returns a dish that was eaten from and whose portions are not counted, or null.
+// Returns the ids of the dishes that were eaten from.
 // date: the day of the chat, which can already be yesterday when it is saved
 export async function saveRows({ id, date: chatDate }, rows, view, mark) {
   const now = new Date();
@@ -76,9 +75,7 @@ export async function saveRows({ id, date: chatDate }, rows, view, mark) {
   await changeDay(chatDate, forDay(chatDate), context, items, now, (day, changes) => mark(day, { ...undo, days: [...undo.days, { date: chatDate, changes }] }));
   if (rows.some(({ kind }) => kind === 'weighed') && state.profile.start_weight) await syncGoal();
 
-  const open = [...items.values()].flat().map(({ box }) => box).find((box) => box?.taken === 0);
-  const item = open && state.profile.kitchen.items.find((other) => other.id === open.id);
-  return item && isDish(shop, item) ? item : null;
+  return [...items.values()].flat().map(({ box }) => box?.id).filter(Boolean);
 }
 
 export const canUndo = ({ id, undo }) => Boolean(undo) && (!undo.kitchen || Boolean(state.profile.kitchen.undo?.some((other) => other.id === id)));

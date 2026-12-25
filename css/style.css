@@ -192,6 +192,9 @@ input::placeholder, textarea::placeholder { color: #6B726F; opacity: 1; }
 .logged { flex-wrap: wrap; }
 .logged .meal-name { flex: 1; }
 .from-fridge { order: 9; flex-basis: 100%; min-height: 32px; padding: 0 0 6px; font-size: .875rem; text-align: start; }
+.logged .left-line { order: 8; }
+.left-line { flex-basis: 100%; display: grid; gap: 6px; padding: 4px 0 8px; font-weight: 600; }
+.left-line .pill { min-height: 40px; padding: 4px 14px; font-size: .9375rem; }
 .taken .pill, .item .pill { min-height: 34px; padding: 2px 12px; font-size: .875rem; }
 .meal-picture { flex: none; width: 72px; height: 54px; object-fit: contain; }
 .small-picture { flex: none; width: 42px; height: 38px; object-fit: contain; }

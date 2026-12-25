@@ -1,6 +1,6 @@
 // Food that was written, said or photographed can be a dish that stands in the fridge. No page code here.
 // A logged food that came from a dish has box: the dish as it was, with taken: how many portions left the fridge.
-// taken is 0 when the portions are not counted, and null when the whole box was finished.
+// taken is 0 when the portions are not counted. null is from an earlier version, or from the freezer: the whole box.
 import { readNumber, stem } from './amounts.js';
 import { freshness, isFrozen } from './kitchen.js';
 
@@ -26,20 +26,22 @@ export function fridgeMatches(items, name) {
     if (!box.length) return null;
     const isAll = box.every((word) => food.includes(word));
     if (!isAll && !food.every((word) => box.includes(word))) return null;
-    return { item, isClear: isAll && item.kind === 'cooked' && !isFrozen(item) };
+    return { item, isClear: isAll && !isFrozen(item) };
   }).filter(Boolean).sort((a, b) => b.isClear - a.isClear || (freshness(a.item) === 'over') - (freshness(b.item) === 'over'));
 }
 
-// The one box that is clearly meant, or null when there is none or more than one
+// The one box that is clearly meant, or null when there is none or more than one. What is cooked comes before meat that was thawed.
 export function clearMatch(items, name) {
   const clear = fridgeMatches(items, name).filter(({ isClear }) => isClear);
-  return clear.length === 1 ? clear[0].item : null;
+  const cooked = clear.filter(({ item }) => item.kind === 'cooked');
+  const [found, ...more] = cooked.length ? cooked : clear;
+  return found && !more.length ? found.item : null;
 }
 
 // How a box is written on the food that came from it
 export function takeFrom(raw, amount = '') {
   const { portions, ...box } = counted(raw);
-  if (box.kind !== 'cooked') return { ...box, taken: null };
+  if (isFrozen(box)) return { ...box, taken: null };
   if (!portions) return { ...box, taken: 0 };
   const words = clean(amount);
   const isCount = box.by_piece || words.some((word) => word === 'מנות');

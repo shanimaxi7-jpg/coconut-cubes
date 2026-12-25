@@ -1,5 +1,5 @@
 // What to eat now: portions from the fridge and meals from what is at home, and then other ideas. No page code here.
-import { EXTRA, ONLY_BY_CHOICE, isReplaced, timeText } from './calc.js';
+import { EXTRA, ONLY_BY_CHOICE, boxesOfMeal, isReplaced, timeText } from './calc.js';
 import { dishNumbers, isDish } from './day-plan.js';
 import { ingredientName } from './groceries.js';
 import { edible, freshness, isFrozen } from './kitchen.js';
@@ -33,7 +33,7 @@ export function suggestNow({ day, meals, kitchen, shop, history, left, ready = [
   const boxes = edible(kitchen.items, now).filter((item) => isDish(shop, item))
     .map((item) => ({ item, ...dishNumbers(item, history, meals), slot: freeSlot(day, slot) })).filter(({ calories }) => calories > 0);
 
-  const options = meals.filter((meal) => types.includes(meal.meal_type)).map((meal) => {
+  const options = meals.filter((meal) => types.includes(meal.meal_type) && !boxesOfMeal(meal).length).map((meal) => {
     const ingredients = meal.ingredients.map(({ item }) => ingredientName(shop, item));
     const onMenu = day.menu[meal.meal_type]?.id === meal.id && !isReplaced(day.food_log, meal.meal_type);
     const isReady = onMenu && ready.includes(meal.meal_type);

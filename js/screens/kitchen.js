@@ -11,7 +11,9 @@ import { boxPicture } from '../food-pictures.js';
 import { KINDS, STATES, edible, freshness, goodUntil, isFrozen, moveTo, shelf, suggestedKeep } from '../kitchen.js';
 import { busy, field, h, icon, numberInput, openChoices, openFrom, openSheet, readNumber, redraw, saveFailed, screenHead, toast } from '../ui.js';
 import { foodTabs } from './food-tabs.js';
-import { askIfLeft, usesOfAll } from './log.js';
+import { askWhatIsLeft } from './left.js';
+import { usesOfAll } from './log.js';
+import { isLittle } from '../leftovers.js';
 import { fridgePicture, kitchenPages, pantryPicture, pantryShelves } from './shelves.js';
 
 const PAGES = ['kitchen', 'pantry'];
@@ -126,7 +128,7 @@ function fridge(shop, change) {
 }
 
 const portionsText = ({ portions }) => (portions === 1 ? 'נשארה מנה אחת' : `נשארו ${portions} מנות`);
-export const leftText = (item) => [item.portions > 0 && portionsText(item), untilText(item)].filter(Boolean).join(' · ');
+export const leftText = (item) => [item.portions > 0 ? portionsText(item) : isLittle(item) && 'נשאר קצת', untilText(item)].filter(Boolean).join(' · ');
 const portionNumbers = (item) => `למנה: ${nutrition({ calories: item.calories, protein: item.protein ?? 0 })}`;
 
 // Short enough for a shelf. The whole text is read aloud, and is shown when the box is opened.
@@ -141,7 +143,7 @@ function shortUntil(item, now = new Date()) {
 function box(item, change) {
   return h('button', {
     type: 'button', class: `food-box ${freshness(item)}`,
-    'aria-label': [item.name, item.portions > 0 && portionsText(item), untilText(item)].filter(Boolean).join('. '),
+    'aria-label': [item.name, leftText(item)].filter(Boolean).join('. '),
     onClick: () => openItem(item, change),
   },
   h('img', { src: boxPicture(item), alt: '' }),
@@ -165,6 +167,7 @@ function openItem(item, change) {
   const dialog = openSheet(item.name, h('div', { class: 'stack' },
     h('p', {}, sinceText(item)),
     h('p', { class: 'strong' }, untilText(item)),
+    isLittle(item) && !item.portions && h('p', {}, 'נשאר קצת'),
     item.portions > 0 && h('p', {}, [portionsText(item), Number.isFinite(item.calories) && portionNumbers(item)].filter(Boolean).join(' · ')),
     item.recipe && h('p', { class: 'small' }, `מה נכנס: ${item.recipe}`),
     canEat && h('button', { type: 'button', class: 'btn', onClick: () => { dialog.close(); openFrom(again, () => chooseSlot(item, change)); } }, 'אכלתי מנה'),
@@ -183,7 +186,7 @@ function chooseSlot(item, change) {
   const dialog = openSheet('לאיזו ארוחה?', h('div', { class: 'stack' }, h('p', {}, [item.name, Number.isFinite(item.calories) && portionNumbers(item)].filter(Boolean).join(' · ')),
     ALL_MEALS.map((slot) => {
       const button = h('button', { type: 'button', class: 'btn second', onClick: () => busy(button, async () => {
-        if (await eatDish(today(), slot.id, item)) dialog.close();
+        if (await eatDish(today(), slot.id, item, { onAnswered: () => change() })) dialog.close();
         await change();
       }) }, slot.name);
       return button;
@@ -215,8 +218,8 @@ async function saveChange(mutate) {
   }
 }
 
-// Returns whether it was saved
-export async function eatDish(date, slot, item) {
+// Returns whether it was saved. inPanel: the panel of the meal is open and shows by itself what to ask.
+export async function eatDish(date, slot, item, { inPanel = false, onAnswered } = {}) {
   const numbers = await numbersOf(item);
   if (!numbers) {
     openForm(item, saveChange, 'לא הצלחתי להעריך את המנה. אפשר להשלים כאן קלוריות, ואז לסמן שאכלת.');
@@ -231,16 +234,16 @@ export async function eatDish(date, slot, item) {
     return false;
   }
   toast(numbers.isRough ? `${item.name}: נרשם לפי הערכה, ${calories} קלוריות ✓` : `${item.name}: נוסף ליום ✓`);
-  if (!item.portions) askIfLeft(item);
+  if (!inPanel) await askWhatIsLeft([item.id], onAnswered);
   return true;
 }
 
 // Opened from a meal in "My day"
-export async function openPortions(date, slot, onSaved) {
+export async function openPortions(date, slot, onSaved, { inPanel = false } = {}) {
   const shop = await loadShop();
   const boxes = edible(state.profile.kitchen.items).filter((item) => isFood(shop, item));
   const pick = async (item) => {
-    if (await eatDish(date, slot.id, item)) dialog.close();
+    if (await eatDish(date, slot.id, item, { inPanel, onAnswered: onSaved })) dialog.close();
     onSaved();
   };
   const dialog = openSheet(`מהמקרר (${slot.name})`, h('div', { class: 'stack' }, boxes.length
@@ -416,6 +419,8 @@ function openForm(item, change, message = null, openOther = null) {
       if (draft.kind === 'cooked' && !await portion.refresh()) return;
       if (!dialog.open) return;
       const saved = { id: item?.id ?? crypto.randomUUID(), name: name.value.trim(), state: draft.state, kind: draft.kind, since: new Date(since.value).toISOString(), keep: readNumber(keep), ...(draft.kind === 'cooked' && portion.read()) };
+      // What was answered about the leftovers stays while it is the same dish
+      if (item?.rest && (saved.recipe ?? '') === (item.recipe ?? '')) saved.rest = item.rest;
       const shop = await loadShop();
       const done = await change((kitchen) => {
         kitchen.items = [...kitchen.items.filter(({ id }) => id !== saved.id), saved];
