@@ -20,7 +20,8 @@ const MEASURE_STEMS = new Map(Object.entries({ ...MEASURES, כפות: 15 }).map(
 MEASURE_STEMS.set(stem('כפיות'), 5);
 const PORTION = 100;
 
-const clean = (text) => text.replace(/(\d)([א-ת])/g, '$1 $2').replace(/(^|[\s(])כ-?(?=\d)/g, '$1').replace(/[(),]/g, ' ').split(/\s+/).filter(Boolean);
+// "A pita of 99 calories" is one pita
+const clean = (text) => text.replace(/\d+\s*(קלוריות|קל['׳]?(?=\s|$)|קק["״]ל)/g, ' ').replace(/(\d)([א-ת])/g, '$1 $2').replace(/(^|[\s(])כ-?(?=\d)/g, '$1').replace(/[(),]/g, ' ').split(/\s+/).filter(Boolean);
 
 // An amount in grams, or null when nothing says how much. A weight that was written wins over a number of spoons.
 export function gramsIn(text, product) {

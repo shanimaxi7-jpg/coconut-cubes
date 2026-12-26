@@ -3,6 +3,7 @@
 const KINDS = [
   { id: 'shake', name: 'שייק', words: /שייק|סמודי/ },
   { id: 'tuna', name: 'טונה', words: /טונה/ },
+  { id: 'tofu', name: 'טופו', words: /^(?!.*(שייק|סמודי)).*טופו/ },
   { id: 'eggs', name: 'ביצים', words: /חבית|שקשוק|אומלט|ביצת עין|ביצים מקושקשות/ },
   { id: 'sandwich', name: 'כריך', words: /טוסט|כריך|סנדווי|סנדביץ/ },
   { id: 'wrap', name: 'טורטייה', words: /טורטי/ },

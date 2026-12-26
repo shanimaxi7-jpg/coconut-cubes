@@ -9,6 +9,7 @@ import { bar, busy, checkbox, field, h, icon, iconButton, openLive, openSheet, r
 import { returnPortion, urgentItems } from '../kitchen.js';
 import { isUnsafe } from '../keeping.js';
 import { hasBox, takeFrom } from '../from-fridge.js';
+import { usesOfMeal } from '../stock.js';
 import { eatDish, keepText, leftText, openPortions, untilText } from './kitchen.js';
 import { drinksLine, drinksPanel } from './drinks.js';
 import { finishCard } from './finish.js';
@@ -93,23 +94,27 @@ function numbers(day, date) {
 const caloriesOf = (option) => (option.type === 'none' ? 'לוותר' : `${option.isRough ? '~' : ''}${Math.round(option.calories)} קל׳`);
 
 function reasonOf(option, cooking) {
-  if (option.side) return `${option.side.item.name} מהמקרר, ${untilText(option.side.item)}`;
+  if (option.side) return `${option.meal ? 'הכול בבית. ' : ''}${option.side.item.name}: ${untilText(option.side.item)}`;
   if (option.type === 'fridge') return `מהמקרר, ${untilText(option.item)}`;
   if (option.forFresh) return `${option.forFresh.name}: ${option.forFresh.keep ? keepText(option.forFresh.keep) : untilText(option.forFresh)}`;
+  if (option.toBuy?.length) return `חסר בבית: ${option.toBuy.join(', ')}`;
+  if (option.missed?.length) return `הכול בבית. לתפריט חסר: ${option.missed.join(', ')}`;
   if (option.repeats) return `כבר אכלת ${option.repeats} היום`;
+  if (option.instead) return option.instead;
   if (option.type === 'none') return 'נשארו מעט קלוריות להיום';
   if (option.type === 'meal') return 'הוחלף כדי להישאר ביעד';
   return cooking;
 }
 
 // Eats what is suggested. A meal that replaced the one of the menu enters the menu of the day, so the day stays true.
-async function eatSuggested({ day, change, draw }, slot, option) {
-  if (option.side) return eatWithSide({ change, draw }, slot, option);
+async function eatSuggested({ day, shop, change, draw }, slot, option) {
+  if (option.side) return eatWithSide({ shop, change, draw }, slot, option);
   if (option.type === 'fridge') {
     const done = await eatDish(day.date, slot.id, option.item, { onAnswered: draw });
     await draw();
     return done;
   }
+  if (option.meal?.isPlate) return saveFoods({ change, draw }, slot, [plateFood(shop, option.meal, option)]);
   const meal = option.meal ?? option;
   const whole = state.meals.find(({ id }) => id === meal.id);
   if (boxesOfMeal(whole).length) return eatFromFridge({ day, change, draw }, slot, whole);
@@ -131,11 +136,14 @@ async function eatFromFridge(context, slot, meal) {
   return saveFoods(context, slot, items);
 }
 
+// A plate is not in the meal bank, so what went into it is written on the food
+const plateFood = (shop, { name, ingredients }, { calories, protein }) => ({ name, amount: 'מנה', calories, protein, uses: usesOfMeal(shop, { ingredients }) });
+
 // A meal, or a dish from the fridge, with a light dish from the fridge next to it
 function eatWithSide(context, slot, { item, meal, side, calories, protein }) {
   const own = { calories: calories - side.calories, protein: protein - side.protein };
   return saveFoods(context, slot, [
-    { name: (item ?? meal).name, amount: 'מנה', ...own, ...(item && { box: takeFrom(item) }) },
+    meal?.isPlate ? plateFood(context.shop, meal, own) : { name: (item ?? meal).name, amount: 'מנה', ...own, ...(item && { box: takeFrom(item) }) },
     { name: side.item.name, amount: 'מנה', calories: side.calories, protein: side.protein, box: takeFrom(side.item) },
   ]);
 }
@@ -239,7 +247,7 @@ function mealDetails(context, slot, close) {
   }
 
   const image = option && optionPicture(option);
-  const id = option && option.type !== 'fridge' && (option.meal ?? option).id;
+  const id = option && option.type !== 'fridge' && (option.meal?.isPlate ? option.meal : (option.meal ?? option).id);
   const eat = option && option.type !== 'none' && h('button', { type: 'button', class: 'btn', onClick: () => busy(eat, async () => { if (await eatSuggested(context, slot, option)) close(); }) }, 'אכלתי');
   return [
     option ? h('div', { class: 'meal-row' }, image && h('img', { class: 'meal-picture', src: image, alt: '' }),
