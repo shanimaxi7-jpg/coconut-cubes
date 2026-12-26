@@ -126,7 +126,7 @@ export function toast(message, isError = false) {
 }
 
 export const saveFailed = (what = 'השינוי') =>
-  toast(navigator.onLine ? `${what} לא נשמר. נסי שוב.` : `אין חיבור לאינטרנט. ${what} לא נשמר.`, true);
+  toast(navigator.onLine ? `עוד לא נשמר: ${what}. נסי שוב.` : `אין חיבור לאינטרנט. עוד לא נשמר: ${what}.`, true);
 
 // The panel that the next one came from and that was closed for it, so "הקודם" can open it again
 let cameFrom = null;
@@ -212,4 +212,16 @@ export async function busy(button, action) {
   if (button.disabled) return;
   button.disabled = true;
   try { await action(); } finally { button.disabled = false; }
+}
+
+// A form with a field that is missing is not sent, and a phone can show that hardly or not at all. This says it.
+export function sayWhatIsMissing() {
+  let isSaid = false;
+  document.addEventListener('invalid', ({ target }) => {
+    if (isSaid) return;
+    isSaid = true;
+    setTimeout(() => { isSaid = false; });
+    const name = target.labels?.[0]?.firstChild?.textContent ?? target.getAttribute('aria-label') ?? '';
+    toast(target.validity.valueMissing ? `צריך למלא: ${name}` : `כדאי לבדוק: ${name}`, true);
+  }, true);
 }

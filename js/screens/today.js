@@ -1,9 +1,10 @@
-import { DAY_NAMES, DRINK, EXTRA, NIGHT, SLOTS, addDays, addEntry, boxesOfMeal, byTime, coffeeRoom, dayTotals, daysBetween, isLateNight, isReplaced, isSkipped, progress, shortDate, sumItems, timeOn, timeText, today, weekday, weightProgress } from '../calc.js';
+import { DAY_NAMES, DRINK, EXTRA, NIGHT, SLOTS, addDays, addEntry, boxesOfMeal, byTime, coffeeRoom, dayTotals, daysBetween, isLateNight, isReplaced, isSkipped, progress, shortDate, slotName, sumItems, timeOn, timeText, today, weekday, weightProgress } from '../calc.js';
 import { endingNow, currentWeight, loadShop, removeFile, state, updateDay, updateKitchen } from '../data.js';
 import { nextSlot } from '../day-plan.js';
 import { eatenPicture } from '../food-pictures.js';
 import { namesOf } from '../food-kinds.js';
 import { nutrition } from '../meal-view.js';
+import { forgetUnsaved, unsavedMeal } from '../unsaved.js';
 import { bar, busy, checkbox, field, h, icon, iconButton, openLive, openSheet, redraw, ring, row, saveFailed, screenHead, toast } from '../ui.js';
 import { returnPortion, urgentItems } from '../kitchen.js';
 import { isUnsafe } from '../keeping.js';
@@ -34,7 +35,7 @@ export async function renderToday() {
       numbers(day, date),
       h('section', { class: 'meal-cards', 'aria-label': `הארוחות של יום ${DAY_NAMES[weekday(date)]}, ${shortDate(date)}` },
         SLOTS.map((slot) => mealTile(day, slot, plan[slot.id], () => open(slot.name, (now, close) => mealDetails(now, slot, close))))),
-      next && plan[next.id] && nextMeal(context, next, () => open(next.name, (now, close) => mealDetails(now, next, close))),
+      unsavedCard(draw) ?? (next && plan[next.id] && nextMeal(context, next, () => open(next.name, (now, close) => mealDetails(now, next, close)))),
       h('section', { class: 'card lines' },
         drinksLine(day, change, () => open('שתייה', (now) => drinksPanel(now.day, change, draw, (entry) => loggedEntry(now, entry)))),
         workoutLine(day),
@@ -150,6 +151,19 @@ function nextMeal(context, slot, open) {
       h('span', { class: 'grow' }, h('small', {}, `הבא בתור: ${slot.name}`), h('strong', {}, optionName(option)),
         h('small', {}, [option.type !== 'none' && `${option.isRough ? 'בערך ' : ''}${option.calories} קל׳`, reason].filter(Boolean).join(' · ')))),
     button, backButton(context, slot, option));
+}
+
+// A meal that was written and never saved comes before everything else
+function unsavedCard(draw) {
+  const meal = unsavedMeal();
+  if (!meal) return null;
+  const names = meal.items?.map(({ name }) => name).filter(Boolean).join(', ') || meal.text || 'צילום של ארוחה';
+  const calories = meal.items && Math.round(sumItems(meal.items).calories);
+  const remove = () => { if (meal.photoPath) removeFile(meal.photoPath); forgetUnsaved(); draw(); };
+  return h('section', { class: 'card next-meal unsaved' },
+    h('div', { class: 'next-main' }, h('span', { class: 'grow' }, h('small', {}, `עוד לא נשמר: ${slotName(meal.slot)}`), h('strong', {}, names), calories > 0 && h('small', {}, `${calories} קל׳`))),
+    h('button', { type: 'button', class: 'btn', onClick: () => openLog({ date: meal.date, slot: meal.slot, unsaved: meal, onSaved: draw }) }, 'להמשיך'),
+    h('button', { type: 'button', class: 'btn text back-to-menu', onClick: remove }, 'למחוק'));
 }
 
 // The four meals side by side. A tap opens the details.

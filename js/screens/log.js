@@ -6,6 +6,7 @@ import { askAi, shrinkPhoto } from '../ai.js';
 import { shakeIn } from '../food-kinds.js';
 import { timesMore } from '../amounts.js';
 import { nutrition } from '../meal-view.js';
+import { forgetUnsaved, keepUnsaved } from '../unsaved.js';
 import { busy, field, h, iconButton, numberInput, openSheet, readNumber, redraw, saveFailed, toast } from '../ui.js';
 import { askWhatIsLeft } from './left.js';
 
@@ -25,7 +26,7 @@ function foodRow(item, { byHand, byItself, boxes, isNew, onChange, onEstimate, o
   name.value = item.name;
   const amount = h('input', { type: 'text', maxlength: '60' });
   amount.value = item.amount ?? '';
-  const calories = numberInput(item.calories, { max: '5000', required: !byItself });
+  const calories = numberInput(item.calories, { max: '5000' });
   const protein = numberInput(item.protein, { max: '500' });
   const note = h('div', { class: 'stack small-gap', 'aria-live': 'polite' });
   const again = h('button', { type: 'button', class: 'btn text', onClick: () => busy(again, () => estimate(null, true)) }, 'חישוב מחדש');
@@ -142,7 +143,7 @@ function foodRow(item, { byHand, byItself, boxes, isNew, onChange, onEstimate, o
         const answer = h('input', { type: 'text', maxlength: '300' });
         const next = h('button', { type: 'button', class: 'btn second', onClick: () => { if (answer.value.trim()) busy(next, () => estimate({ question: result.question, answer: answer.value.trim() })); } }, 'המשך');
         gaveUp = true;
-        isAsking = true;
+        isAsking = !noQuestion;
         say(h('small', {}, 'המספרים עוד לא השתנו. חסר פרט אחד. בלי לענות אפשר ללחוץ על "חישוב מחדש".'), field(result.question, answer), next);
         return false;
       }
@@ -167,17 +168,15 @@ function foodRow(item, { byHand, byItself, boxes, isNew, onChange, onEstimate, o
     }
   };
 
+  // Before saving. Missing numbers are estimated now, and a question is never a reason not to save.
+  // Whatever stops the save is said on the screen, because a save that does nothing looks as if it worked.
   const refresh = async () => {
-    if (byItself && isEmpty() && !gaveUp) isStale = true;
-    if (isAsking) {
-      isAsking = false;
-      toast('יש שאלה על אחד המאכלים. שמירה נוספת תשאיר את המספרים כמו שהם.', true);
+    if (!name.value.trim()) { toast('עוד לא נשמר. צריך לכתוב מה אכלת.', true); return false; }
+    if (pending) await pending;
+    if ((isAsking || isStale || isEmpty()) && !await estimate(null, true)) {
+      toast(isEmpty() ? 'עוד לא נשמר, כי החישוב לא הצליח. אפשר לנסות שוב, או לכתוב את הקלוריות.' : 'עוד לא נשמר. המספרים לא התעדכנו, ושמירה נוספת תשאיר אותם כמו שהם.', true);
       return false;
     }
-    while (isStale || pending) {
-      if (!await start()) { isAsking = false; return false; }
-    }
-    if (isEmpty()) say(h('small', { class: 'error-text' }, 'חסר מספר הקלוריות. אפשר לכתוב אותו, או ללחוץ על "חישוב מחדש".'));
     return !isEmpty();
   };
 
@@ -192,7 +191,9 @@ function foodRow(item, { byHand, byItself, boxes, isNew, onChange, onEstimate, o
   });
   say();
   drawBoxes();
-  return { view, read, refresh, drawBoxes };
+  // Numbers that are still missing stay missing, and not zero
+  const readUnsaved = () => ({ ...read(), ...(isEmpty() && { calories: null, protein: null }) });
+  return { view, read, readUnsaved, refresh, drawBoxes };
 }
 
 // The dishes of a meal leave the fridge when it is saved, and come back when it is corrected or deleted
@@ -206,18 +207,31 @@ export async function takeBoxes(before, after) {
 }
 
 // inPanel: it was opened from the panel of the meal, which shows by itself what to ask about the fridge
-export function openLog({ date, slot, entry = null, file = null, replaces = false, inPanel = false, onSaved }) {
+// unsaved: a meal that was not saved the last time, to go on with it
+export function openLog({ date, slot, entry = null, file = null, replaces = false, inPanel = false, unsaved = null, onSaved }) {
   // photoPath is a photo that is already uploaded. It is deleted if the panel closes without saving.
   const draft = {
     text: '', place: entry?.place ?? 'home', source: entry?.source ?? 'text',
-    photoPath: entry?.photo_path ?? null, estimated: entry?.estimated ?? false, saved: false,
+    photoPath: entry?.photo_path ?? null, estimated: entry?.estimated ?? false, saved: false, ...unsaved,
   };
+  // The same id until it is saved, so trying again after a lost connection does not save it twice
+  const newId = unsaved?.id ?? crypto.randomUUID();
+  // Every step of a new meal is kept, until it is saved or cancelled
+  let isKept = Boolean(unsaved);
+  const keep = (values = {}) => {
+    if (entry || draft.saved) return;
+    isKept = true;
+    const { text, place, source, estimated, photoPath } = draft;
+    keepUnsaved({ id: newId, date, slot, text, place, source, estimated, photoPath, items: null, time: new Date().toISOString(), ...values });
+  };
+  const cancel = () => { isKept = false; forgetUnsaved(); dialog.close(); };
   const body = h('div', { class: 'stack' });
   let closed = false;
   const dialog = openSheet(slotName(slot), body, {
     onClose: () => {
       closed = true;
-      if (!draft.saved && !entry && draft.photoPath) removeFile(draft.photoPath);
+      if (draft.saved || entry) return;
+      if (isKept) { toast('הארוחה עוד לא נשמרה. היא מחכה לך ב"היום שלי".', true); onSaved(); } else if (draft.photoPath) removeFile(draft.photoPath);
     },
   });
   // back: what "הקודם" does in this step. Without it the panel closes.
@@ -280,6 +294,7 @@ export function openLog({ date, slot, entry = null, file = null, replaces = fals
   }
 
   async function estimate(clarification = null) {
+    keep();
     showWaiting('רגע, חושב...');
     draft.source = draft.photoPath ? 'photo' : 'text';
     try {
@@ -288,6 +303,8 @@ export function openLog({ date, slot, entry = null, file = null, replaces = fals
       });
       if (result.question) return showQuestion(result.question);
       draft.estimated = true;
+      // The panel was closed while waiting, so the answer is kept with the meal
+      if (closed) { keep({ items: result.items }); onSaved(); return undefined; }
       return showItems(result.items, toWriting());
     } catch (error) {
       return showAiError(error.message);
@@ -349,13 +366,14 @@ export function openLog({ date, slot, entry = null, file = null, replaces = fals
     };
     items.forEach(addRow);
     updateTotal();
+    const keepRows = () => { if (rows.some((row) => row.read().name)) keep({ items: rows.map((row) => row.readUnsaved()), time: timeOn(date, time.value || shownTime) }); };
 
     const place = h('div', { class: 'pills', role: 'group', 'aria-label': 'איפה אכלת' });
     const drawPlace = () => place.replaceChildren(...[['home', 'בבית'], ['out', 'בחוץ']].map(([id, name]) =>
       h('button', { type: 'button', class: 'pill', 'aria-pressed': String(draft.place === id), onClick: () => { draft.place = id; drawPlace(); for (const row of rows) row.drawBoxes(); } }, draft.place === id ? `✓ ${name}` : name)));
     drawPlace();
 
-    const shownTime = timeText(entry?.time ?? new Date());
+    const shownTime = timeText(entry?.time ?? unsaved?.time ?? new Date());
     const time = h('input', { type: 'time', required: true });
     time.value = shownTime;
 
@@ -380,16 +398,18 @@ export function openLog({ date, slot, entry = null, file = null, replaces = fals
         updateTotal();
         const fields = { items: rows.map((row) => row.read()), place: draft.place, source: draft.source, estimated: draft.estimated, photo_path: draft.photoPath };
         const dish = shakeIn(draft.text, fields.items);
+        keep({ items: fields.items, time: timeOn(date, time.value) });
         if (!entry || time.value !== shownTime) fields.time = timeOn(isNight() ? nights[1] : date, time.value);
         try {
           await updateDay(day, (next) => {
-            const existing = entry && next.food_log.find((item) => item.id === entry.id);
+            const existing = next.food_log.find((item) => item.id === (entry?.id ?? newId));
             if (existing) Object.assign(existing, fields);
             else next.food_log = addEntry(next.food_log, { ...(entry ?? { id: newId, slot, ...(dish && { dish }) }), ...fields });
           });
           // It is saved on the other day first, so it is never lost
           if (entry && day !== date) await updateDay(date, (next) => { next.food_log = next.food_log.filter((item) => item.id !== entry.id); });
           draft.saved = true;
+          if (!entry) forgetUnsaved();
           dialog.close();
           toast(`נשמר${day === date ? '' : ` ליום ${DAY_NAMES[weekday(day)]}`} ✓ ${Math.round(sumItems(fields.items).calories)} קלוריות`);
           if (hasBox(entry?.items ?? []) || hasBox(fields.items)) await takeBoxes(entry?.items ?? [], fields.items);
@@ -402,20 +422,22 @@ export function openLog({ date, slot, entry = null, file = null, replaces = fals
         }
       });
     };
-    const newId = crypto.randomUUID();
     const photo = draft.photoPath && h('img', { class: 'photo', alt: 'התמונה של הארוחה' });
     if (photo) photoUrl(draft.photoPath).then((url) => { photo.src = url; }, () => photo.remove());
 
-    showStep(back && (() => back(rows.map((row) => row.read()))), photo, h('form', { class: 'stack', onSubmit: save },
+    showStep(back && (() => back(rows.map((row) => row.read()))), photo, h('form', { class: 'stack', onSubmit: save, onInput: keepRows },
       draft.estimated && h('p', {}, h('span', { class: 'tag' }, 'הערכה'), ' המספרים משוערים. אפשר לתקן לפני השמירה.'),
       list,
       h('button', { type: 'button', class: 'btn text', onClick: () => addRow(emptyItem()) }, '+ עוד מאכל'),
       total, field(slot === DRINK.id ? 'מתי שתית?' : 'מתי אכלת?', time), dayChoice, place,
       replaces && h('p', { class: 'small' }, 'הרישום יבוא במקום הארוחה שסימנת מהתפריט.'),
-      h('div', { class: 'two' }, saveButton, h('button', { type: 'button', class: 'btn cancel', onClick: () => dialog.close() }, 'ביטול'))));
+      h('div', { class: 'two' }, saveButton, h('button', { type: 'button', class: 'btn cancel', onClick: () => { if (entry) dialog.close(); else cancel(); } }, 'ביטול'))));
+    keepRows();
   }
 
   if (entry) showItems(entry.items);
+  else if (unsaved?.items) showItems(unsaved.items, toWriting());
+  else if (unsaved?.photoPath) estimate();
   else if (file) startPhoto();
   else showWrite();
 }

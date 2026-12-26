@@ -2,7 +2,7 @@
 import { supabase } from './supabase.js';
 import { ensureWeeks, forget, loadAll, state } from './data.js';
 import { today } from './calc.js';
-import { busy, h, icon, setScreenBack } from './ui.js';
+import { busy, h, icon, sayWhatIsMissing, setScreenBack } from './ui.js';
 import { endSplash } from './splash.js';
 import { startUpdates } from './update.js';
 import { followKeyboard, followTouch } from './keyboard.js';
@@ -20,6 +20,7 @@ import { renderChat } from './screens/chat.js';
 
 followKeyboard();
 followTouch();
+sayWhatIsMissing();
 
 const SCREENS = [
   { id: 'today', bar: 'today', render: renderToday },

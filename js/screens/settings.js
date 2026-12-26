@@ -2,6 +2,7 @@ import { supabase } from '../supabase.js';
 import { goalsAfterStartChange, today } from '../calc.js';
 import { currentWeight, saveProfile, saveWeight, state, syncGoal, weights } from '../data.js';
 import { busy, field, h, numberInput, readNumber, redraw, saveFailed, screenHead, toast } from '../ui.js';
+import { forgetUnsaved } from '../unsaved.js';
 
 export async function renderSettings() {
   const screen = h('div', { class: 'screen' });
@@ -62,7 +63,7 @@ export async function renderSettings() {
         h('section', { class: 'card stack' }, h('h2', {}, 'העדפות אוכל'),
           field('מה ה-AI צריך לדעת כשהוא מציע אוכל', foodRules, 'הצעות תמיד בלי מוצרי חלב. כאן אפשר להוסיף מה עוד לא מתאים לך.')),
         h('div', {}, button)),
-      h('div', {}, h('button', { type: 'button', class: 'btn second', onClick: () => supabase.auth.signOut({ scope: 'local' }) }, 'יציאה')));
+      h('div', {}, h('button', { type: 'button', class: 'btn second', onClick: () => { forgetUnsaved(); supabase.auth.signOut({ scope: 'local' }); } }, 'יציאה')));
   };
 
   draw();
