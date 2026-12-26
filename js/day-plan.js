@@ -1,8 +1,10 @@
 // What to eat in the meals that are left today. Fixed rules, and no page code here:
 // 1. A dish from the fridge comes before the menu, the one that ends first before the others.
 // 2. Fresh food that has to be cooked soon brings a meal that uses it.
-// 3. The rest of the day changes only when the calories of the day would go over the target.
+// 3. A kind of food that was already eaten today, and was not planned, does not come again: a shake in the morning, no shake later.
+// 4. Otherwise the day changes only when its calories would go over the target.
 import { DRINK, SLOTS, boxesOfMeal, coffeeRoom, dayTotals, isAutomatic, timeOn, timeText } from './calc.js';
+import { kindName, kindsOf, namesOf } from './food-kinds.js';
 import { groupOf, ingredientName } from './groceries.js';
 import { freshness, goodUntil, isFrozen, shelf } from './kitchen.js';
 import { endingGroceries, isUnsafe } from './keeping.js';
@@ -64,6 +66,10 @@ export function dishNumbers(item, history, meals) {
 const NO_MEAL = 40;
 const OTHER_MEAL = 10;
 const LIGHT_DINNER = 60;
+// The same kind of food again: more than any other change
+const REPEATS = 100;
+// Another meal should have about as much protein
+const LESS_PROTEIN = 1;
 // A banana is not a dinner, and neither is a light soup
 const SMALLEST_DINNER = 150;
 const USES_FRESH = -15;
@@ -115,14 +121,19 @@ export function planDay({ day, meals, kitchen, shop, history, target, coffee = [
   const ingredientsOf = (id) => (meals.find((meal) => meal.id === id)?.ingredients ?? []).map(({ item }) => ingredientName(shop, item));
   const onMenu = new Set(open.map((slot) => day.menu[slot].id));
 
+  // What came from the menu as planned is not a surprise, so it changes nothing
+  const eatenKinds = new Set(namesOf(day.food_log.filter(({ source, slot }) => source !== 'menu' || day.menu[slot]?.chosen)).flatMap(kindsOf));
+  const fridgeKinds = Object.values(plan).flatMap(({ item }) => kindsOf(item.name));
+  const repeated = (name) => kindsOf(name).find((kind) => eatenKinds.has(kind));
+
   // A meal whose time has passed was probably skipped, so its calories are not kept for it
   const optionsFor = (slot) => {
-    const planned = { type: 'menu', ...day.menu[slot], cost: 0, counted: isAhead(slot) ? day.menu[slot].calories : 0, uses: ingredientsOf(day.menu[slot].id).map(({ name }) => name).filter((name) => fresh.has(name)) };
+    const planned = { type: 'menu', ...day.menu[slot], cost: repeated(day.menu[slot].name) ? REPEATS : 0, counted: isAhead(slot) ? day.menu[slot].calories : 0, uses: ingredientsOf(day.menu[slot].id).map(({ name }) => name).filter((name) => fresh.has(name)) };
     if (isFixed(slot)) return [planned];
     const other = (list, cost) => list.filter((meal) => !onMenu.has(meal.id) && isAutomatic(meal)).map((meal) => {
       const parts = ingredientsOf(meal.id);
       const missing = parts.filter(({ name, asNeeded }) => !asNeeded && !names.has(name)).length;
-      return { type: 'meal', meal, calories: meal.calories, protein: meal.protein, cost: cost + missing, uses: missing ? [] : parts.map(({ name }) => name).filter((name) => fresh.has(name)) };
+      return { type: 'meal', meal, calories: meal.calories, protein: meal.protein, cost: cost + missing + (repeated(meal.name) ? REPEATS : 0) + Math.max(0, day.menu[slot].protein - meal.protein) * LESS_PROTEIN, uses: missing ? [] : parts.map(({ name }) => name).filter((name) => fresh.has(name)) };
     });
     return [
       planned, ...other(meals.filter((meal) => meal.meal_type === slot), OTHER_MEAL),
@@ -136,6 +147,12 @@ export function planDay({ day, meals, kitchen, shop, history, target, coffee = [
   const isAsPlanned = !day.food_log.some(({ source, slot }) => slot !== DRINK.id && source !== 'menu');
   // Without a dish from the fridge, drinks alone or a few calories more leave the menu as it is
   const limit = isAsPlanned && !hasDish ? target + drinks : goal + (hasDish ? 0 : SMALL);
+  const pairs = (list) => {
+    const kinds = [...fridgeKinds, ...list.flatMap((option) => kindsOf(option.meal?.name ?? option.name ?? ''))];
+    return kinds.length - new Set(kinds).size;
+  };
+  const options = rest.map(optionsFor);
+  const plannedPairs = pairs(options.map(([planned]) => planned));
   let best = null;
   const visit = (index, picked, calories, cost) => {
     if (index === rest.length) {
@@ -143,7 +160,9 @@ export function planDay({ day, meals, kitchen, shop, history, target, coffee = [
       const uses = new Set(picked.flatMap((option) => option.uses));
       const over = Math.max(0, total - limit);
       const changed = picked.some(({ type }) => type !== 'menu');
-      const score = cost + uses.size * USES_FRESH + over + (changed ? Math.max(0, goal - total, total - goal) * 0.1 : 0);
+      // A new meal is not of a kind that the rest of the day has
+      const twice = changed ? Math.max(0, pairs(picked) - plannedPairs) : 0;
+      const score = cost + twice * REPEATS + uses.size * USES_FRESH + over + (changed ? Math.max(0, goal - total, total - goal) * 0.1 : 0);
       if (!best || score < best.score) best = { score, picked: [...picked] };
       return;
     }
@@ -153,14 +172,14 @@ export function planDay({ day, meals, kitchen, shop, history, target, coffee = [
       picked.pop();
     }
   };
-  const options = rest.map(optionsFor);
   visit(0, [], 0, 0);
 
   rest.forEach((slot, index) => {
     const { cost, counted, uses, ...option } = best.picked[index];
     // The fresh food is the reason only when the meal was changed for it
     const wasUsing = options[index][0].uses.length > 0;
-    plan[slot] = { ...option, forFresh: option.type === 'meal' && uses.length && !wasUsing ? fresh.get(uses[0]) : null };
+    const kind = option.type !== 'menu' && repeated(day.menu[slot].name);
+    plan[slot] = { ...option, repeats: kind ? kindName(kind) : null, forFresh: option.type === 'meal' && uses.length && !wasUsing ? fresh.get(uses[0]) : null };
   });
   return plan;
 }

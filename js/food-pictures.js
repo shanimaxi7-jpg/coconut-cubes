@@ -37,7 +37,7 @@ const MEALS = {
   'חביתה': 'omelette', 'חביתת': 'omelette', 'סלט': 'salad', 'סלט טונה': 'tuna-salad', 'סלט פירות': null, 'גלידת בננה': 'bananas', 'שקשוקה': 'eggs', 'שיבולת שועל': 'oats', 'דייסת שיבולת שועל': 'oats', 'קערת יוגורט': 'yogurt', 'יוגורט': 'yogurt',
   'טוסט אבוקדו': 'avocado', 'טוסט עם אבוקדו': 'avocado', 'טוסט עם חמאת בוטנים': 'peanut-butter', 'טוסט עם טחינה': 'tahini',
   'טופו מקושקש': 'tofu', 'קערת קינואה': 'quinoa', 'אורז מוקפץ': 'tofu-stir-fry', 'אטריות אורז מוקפצות עם טופו': 'tofu-stir-fry',
-  'חומוס': 'hummus', 'כריך': 'bread', 'טורטייה': 'tortillas', 'תפוח אדמה': 'potatoes', 'תבשיל': 'soup', 'שווארמה': 'cooked-chicken', 'שניצל': 'schnitzel', "מג'דרה": 'majadra', 'מג׳דרה': 'majadra', 'עוגיות בננה': 'banana-cookies', 'טופו צרוב': 'tofu', 'ירקות חתוכים': 'salad', 'גזר ומלפפון': 'carrots',
+  'חומוס': 'hummus', 'כריך': 'bread', 'טוסט': 'bread', 'סנדוויץ': 'bread', 'סנדוויץ׳': 'bread', "סנדוויץ'": 'bread', 'סנדוויצ׳': 'bread', "סנדוויצ'": 'bread', 'סנדביץ': 'bread', 'טורטייה': 'tortillas', 'תפוח אדמה': 'potatoes', 'תבשיל': 'soup', 'שווארמה': 'cooked-chicken', 'שניצל': 'schnitzel', "מג'דרה": 'majadra', 'מג׳דרה': 'majadra', 'עוגיות בננה': 'banana-cookies', 'טופו צרוב': 'tofu', 'ירקות חתוכים': 'salad', 'גזר ומלפפון': 'carrots',
 };
 
 const SHAKES = [['green-smoothie', /ירוק|תרד/], ['chocolate-smoothie', /שוקו|קקאו/], ['berry-smoothie', /תות|פירות יער|אוכמני/]];
@@ -74,11 +74,18 @@ export const drinkPicture = (name) => (name.startsWith('שייק') ? firstMatch(
 
 // Beside a meal: null when nothing fits. Food on a plate is never shown raw.
 export function mealPicture(name) {
-  if (name.startsWith('שייק')) return firstMatch(SHAKES, name);
+  if (/שייק|סמודי/.test(name)) return firstMatch(SHAKES, name) ?? file('berry-smoothie');
   const start = Object.keys(MEALS).filter((words) => name === words || (name.startsWith(words) && ' ,:'.includes(name[words.length]))).sort((a, b) => b.length - a.length)[0];
   if (start) return MEALS[start] && file(MEALS[start]);
   const picture = dishPicture(name) ?? groceryPicture(name);
   return picture?.includes('/raw-') ? null : picture;
+}
+
+// Beside what was really eaten: a shake first, and otherwise the first food that has a picture
+export function eatenPicture(names) {
+  const clean = names.map((name) => name.replace(/[\u200e\u200f]/g, '').trim());
+  const shake = clean.find((name) => /שייק|סמודי/.test(name));
+  return shake ? mealPicture(shake) : clean.map(mealPicture).find(Boolean) ?? null;
 }
 
 // In the fridge and the freezer: a closed container when nothing fits

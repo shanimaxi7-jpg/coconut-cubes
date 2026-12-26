@@ -3,7 +3,7 @@ import { addMeal, getDay, readyKitchen, setMeal, state, stockNow } from '../data
 import { freshness } from '../kitchen.js';
 import { askAi } from '../ai.js';
 import { planDay } from '../day-plan.js';
-import { boxPicture, mealPicture } from '../food-pictures.js';
+import { boxPicture, eatenPicture, mealPicture } from '../food-pictures.js';
 import { nutrition, recipe } from '../meal-view.js';
 import { busy, field, h, icon, iconButton, openFrom, openLive, openSheet, redraw, row, saveFailed, screenHead, toast } from '../ui.js';
 import { foodTabs } from './food-tabs.js';
@@ -89,6 +89,7 @@ export async function renderMenu() {
 }
 
 // What counts for the picture and the name of a day: the food with the most calories first
+const dishesOf = (entries) => entries.map(({ dish }) => dish).filter(Boolean);
 const mainFirst = (items) => items.filter((item) => item.calories > 0).sort((a, b) => b.calories - a.calories);
 const eatenItems = (day) => eatenEntries(day.food_log).filter((entry) => entry.slot !== DRINK.id).flatMap((entry) => entry.items);
 const isEaten = (day, slot) => day.food_log.some((entry) => entry.slot === slot && entry.source !== 'sweet');
@@ -108,7 +109,7 @@ function dayRow(day, now, plan, open) {
   if (isPast || isLogged) name = isLogged ? eaten.map((item) => item.name).join(', ') : 'לא נרשם אוכל';
   if (isPast) note = isLogged && `אכלתי ${Math.round(totals.calories).toLocaleString('he-IL')} קל׳ · ${Math.round(totals.protein)} ג׳ חלבון`;
   else if (isLogged) note = `אכלתי ${Math.round(totals.calories).toLocaleString('he-IL')} קל׳${left.length ? ` · נשאר: ${left.map((slot) => slot.name).join(', ')}` : ''}`;
-  const image = isLogged ? mealPicture(eaten[0].name) : !isPast && main && optionPicture(main);
+  const image = isLogged ? eatenPicture([...dishesOf(day.food_log), ...eaten.map(({ name }) => name)]) : !isPast && main && optionPicture(main);
   const title = `יום ${DAY_NAMES[weekday(day.date)]}`;
   return h('button', { type: 'button', class: day.date === now ? 'day-row now' : 'day-row', 'aria-label': `${title}, ${shortDate(day.date)}. ${name}`, onClick: open },
     h('span', { class: 'day-name' }, h('strong', {}, DAY_NAMES[weekday(day.date)]), h('small', {}, day.date === now ? 'היום' : shortDate(day.date))),
@@ -137,8 +138,9 @@ function filterPills(draw) {
 
 function mealCard(day, slot, option, cooking, draw) {
   if (isEaten(day, slot.id)) {
-    const items = eatenEntries(day.food_log).filter((entry) => entry.slot === slot.id).flatMap((entry) => entry.items);
-    const image = items.length > 0 && mealPicture(mainFirst(items)[0]?.name ?? '');
+    const entries = eatenEntries(day.food_log).filter((entry) => entry.slot === slot.id);
+    const items = entries.flatMap((entry) => entry.items);
+    const image = eatenPicture([...dishesOf(entries), ...mainFirst(items).map(({ name }) => name)]);
     return row({
       lead: image && h('img', { src: image, alt: '' }), name: `${slot.name}: ${isSkipped(day.food_log, slot.id) ? 'לא אכלתי' : items.map((item) => item.name).join(', ')}`,
       note: items.length > 0 && nutrition(sumItems(items)),

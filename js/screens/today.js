@@ -1,7 +1,8 @@
 import { DAY_NAMES, DRINK, EXTRA, NIGHT, SLOTS, addDays, addEntry, boxesOfMeal, byTime, coffeeRoom, dayTotals, daysBetween, isLateNight, isReplaced, isSkipped, progress, shortDate, sumItems, timeOn, timeText, today, weekday, weightProgress } from '../calc.js';
 import { endingNow, currentWeight, loadShop, removeFile, state, updateDay, updateKitchen } from '../data.js';
 import { nextSlot } from '../day-plan.js';
-import { mealPicture } from '../food-pictures.js';
+import { eatenPicture } from '../food-pictures.js';
+import { namesOf } from '../food-kinds.js';
 import { nutrition } from '../meal-view.js';
 import { bar, busy, checkbox, field, h, icon, iconButton, openLive, openSheet, redraw, ring, row, saveFailed, screenHead, toast } from '../ui.js';
 import { returnPortion, urgentItems } from '../kitchen.js';
@@ -93,6 +94,7 @@ const caloriesOf = (option) => (option.type === 'none' ? 'לוותר' : `${optio
 function reasonOf(option, cooking) {
   if (option.type === 'fridge') return `מהמקרר, ${untilText(option.item)}`;
   if (option.forFresh) return `${option.forFresh.name}: ${option.forFresh.keep ? keepText(option.forFresh.keep) : untilText(option.forFresh)}`;
+  if (option.repeats) return `כבר אכלת ${option.repeats} היום`;
   if (option.type === 'none') return 'נשארו מעט קלוריות להיום';
   if (option.type === 'meal') return 'הוחלף כדי להישאר ביעד';
   return cooking;
@@ -154,9 +156,10 @@ function nextMeal(context, slot, open) {
 function mealTile(day, slot, option, open) {
   const entries = day.food_log.filter((entry) => entry.slot === slot.id);
   const skipped = isSkipped(day.food_log, slot.id);
-  const eaten = entries.flatMap((entry) => (isReplaced(day.food_log, slot.id) && entry.source === 'menu' ? [] : entry.items));
+  const real = isReplaced(day.food_log, slot.id) ? entries.filter(({ source }) => source !== 'menu') : entries;
+  const eaten = real.flatMap(({ items }) => items);
   const isDone = entries.some((entry) => entry.source !== 'sweet');
-  const image = skipped ? null : isDone ? eaten.length && mealPicture(eaten[0].name) : option && optionPicture(option);
+  const image = skipped ? null : isDone ? eatenPicture(namesOf(real)) : option && optionPicture(option);
   const amount = skipped ? 'לא אכלתי' : isDone ? `${Math.round(sumItems(eaten).calories)} קל׳` : option ? caloriesOf(option) : 'אין';
   const label = skipped ? `${slot.name}, לא אכלתי` : isDone ? `${slot.name}, בוצע` : `${slot.name}: ${option ? optionName(option) : 'אין ארוחה בתפריט'}`;
   return h('button', { type: 'button', class: 'meal-tile', 'aria-label': `${label}. אפשרויות`, onClick: open },
@@ -312,7 +315,7 @@ function loggedEntry({ day, shop, change, draw }, entry) {
     toast(`חזר למקרר: ${boxNames}`);
     await draw();
   };
-  const image = entry.slot !== DRINK.id && names && mealPicture(entry.items[0].name);
+  const image = entry.slot !== DRINK.id && names && eatenPicture(namesOf([entry]));
   return h('div', { class: 'logged' },
     image && h('img', { class: 'small-picture', src: image, alt: '' }),
     h('button', { type: 'button', class: 'meal-name', 'aria-label': `תיקון: ${names}`, onClick: () => openLog({ date: day.date, slot: entry.slot, entry, inPanel: true, onSaved: draw }) },

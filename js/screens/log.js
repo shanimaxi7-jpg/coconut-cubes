@@ -3,6 +3,7 @@ import { DAY_NAMES, DRINK, EXTRA, NIGHT, SLOTS, addEntry, isLateNight, nightDays
 import { photoUrl, removeFile, state, updateDay, updateKitchen, uploadPhoto } from '../data.js';
 import { boxText, clearMatch, fridgeMatches, hasBox, moveBoxes, takeFrom } from '../from-fridge.js';
 import { askAi, shrinkPhoto } from '../ai.js';
+import { shakeIn } from '../food-kinds.js';
 import { timesMore } from '../amounts.js';
 import { nutrition } from '../meal-view.js';
 import { busy, field, h, iconButton, numberInput, openSheet, readNumber, redraw, saveFailed, toast } from '../ui.js';
@@ -378,12 +379,13 @@ export function openLog({ date, slot, entry = null, file = null, replaces = fals
         if (closed) return;
         updateTotal();
         const fields = { items: rows.map((row) => row.read()), place: draft.place, source: draft.source, estimated: draft.estimated, photo_path: draft.photoPath };
+        const dish = shakeIn(draft.text, fields.items);
         if (!entry || time.value !== shownTime) fields.time = timeOn(isNight() ? nights[1] : date, time.value);
         try {
           await updateDay(day, (next) => {
             const existing = entry && next.food_log.find((item) => item.id === entry.id);
             if (existing) Object.assign(existing, fields);
-            else next.food_log = addEntry(next.food_log, { ...(entry ?? { id: newId, slot }), ...fields });
+            else next.food_log = addEntry(next.food_log, { ...(entry ?? { id: newId, slot, ...(dish && { dish }) }), ...fields });
           });
           // It is saved on the other day first, so it is never lost
           if (entry && day !== date) await updateDay(date, (next) => { next.food_log = next.food_log.filter((item) => item.id !== entry.id); });
