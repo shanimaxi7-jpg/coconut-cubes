@@ -1,5 +1,6 @@
 // What to eat in the meals that are left today. Fixed rules, and no page code here:
 // 1. A dish from the fridge comes before the menu, the one that ends first before the others.
+//    A light dish, such as a soup, comes next to something with protein. So what was planned and left over is not forgotten.
 // 2. Fresh food that has to be cooked soon brings a meal that uses it.
 // 3. A kind of food that was already eaten today, and was not planned, does not come again: a shake in the morning, no shake later.
 // 4. Otherwise the day changes only when its calories would go over the target.
@@ -73,12 +74,17 @@ const LESS_PROTEIN = 1;
 // A banana is not a dinner, and neither is a light soup
 const SMALLEST_DINNER = 150;
 const USES_FRESH = -15;
+// A light dish from the fridge next to a meal, and the least protein in a snack that joins it
+const WITH_SIDE = -60;
+const SIDE_PROTEIN = 10;
+const NOT_WITH_SIDE = new Set(['shake', 'yogurt', 'oats']);
 // Half a lemon or an onion does not change a meal
 const NOT_A_REASON = new Set(['לימונים', 'בצלים', 'שום']);
 
 // ready: the slots with a meal that was already cooked yesterday. menu[slot].chosen: a meal that was chosen by hand.
 // coffee: the drinks of the profile. Room for them is kept when the day changes.
 // Returns, for each meal that was not logged yet: { type: 'menu' | 'fridge' | 'meal' | 'none', calories, protein, ... }.
+// side: a light dish from the fridge that comes with it, { item, calories, protein }. The numbers of the option include it.
 export function planDay({ day, meals, kitchen, shop, history, target, coffee = [], ready = [], now = new Date() }) {
   const eaten = dayTotals(day.food_log).calories;
   const drinks = dayTotals(day.food_log.filter(({ slot }) => slot === DRINK.id)).calories;
@@ -107,6 +113,18 @@ export function planDay({ day, meals, kitchen, shop, history, target, coffee = [
     plan[slot] = { type: 'fridge', item, calories, protein, isRough };
   }
 
+  // A dish that is too light to be a meal joins the first lunch or dinner that can still change, once a day
+  const hadToday = (item) => day.food_log.some(({ items }) => items.some(({ box, name }) => box?.id === item.id || kindsOf(name).some((kind) => kindsOf(item.name).includes(kind))));
+  const sideSlot = ['lunch', 'dinner'].find((slot) => open.includes(slot) && !isFixed(slot));
+  const side = sideSlot && dishes.filter((item) => goodUntil(item) > new Date(Math.max(now, Date.parse(timeOn(day.date, STARTS[sideSlot])))) && !hadToday(item))
+    .map((item) => ({ item, ...dishNumbers(item, history, meals) })).find(({ calories }) => calories > 0 && calories < SMALLEST_DINNER);
+  const withSide = (option) => ({ ...option, side, calories: option.calories + side.calories, protein: option.protein + side.protein, isRough: Boolean(option.isRough || side.isRough) });
+  const canJoin = (meal) => {
+    const kinds = kindsOf(meal.name);
+    return !kinds.some((kind) => NOT_WITH_SIDE.has(kind) || kindsOf(side.item.name).includes(kind)) && (meal.meal_type !== 'snack' || meal.protein >= SIDE_PROTEIN);
+  };
+  if (side && plan[sideSlot] && Object.values(plan).reduce((sum, { calories }) => sum + calories, side.calories) <= left) plan[sideSlot] = withSide(plan[sideSlot]);
+
   // Everything else: the menu, or another meal instead of it
   const rest = open.filter((slot) => !plan[slot]);
   const stock = stockAt({ kitchen, history, meals, shop, now: day.date });
@@ -133,13 +151,19 @@ export function planDay({ day, meals, kitchen, shop, history, target, coffee = [
     const other = (list, cost) => list.filter((meal) => !onMenu.has(meal.id) && isAutomatic(meal)).map((meal) => {
       const parts = ingredientsOf(meal.id);
       const missing = parts.filter(({ name, asNeeded }) => !asNeeded && !names.has(name)).length;
-      return { type: 'meal', meal, calories: meal.calories, protein: meal.protein, cost: cost + missing + (repeated(meal.name) ? REPEATS : 0) + Math.max(0, day.menu[slot].protein - meal.protein) * LESS_PROTEIN, uses: missing ? [] : parts.map(({ name }) => name).filter((name) => fresh.has(name)) };
+      return { type: 'meal', meal, isAtHome: !missing, calories: meal.calories, protein: meal.protein, cost: cost + missing + (repeated(meal.name) ? REPEATS : 0) + Math.max(0, day.menu[slot].protein - meal.protein) * LESS_PROTEIN, uses: missing ? [] : parts.map(({ name }) => name).filter((name) => fresh.has(name)) };
     });
-    return [
+    const all = [
       planned, ...other(meals.filter((meal) => meal.meal_type === slot), OTHER_MEAL),
       ...(slot === 'dinner' ? other(meals.filter((meal) => meal.meal_type === 'snack' && meal.calories >= SMALLEST_DINNER), LIGHT_DINNER) : []),
       ...(slot === 'snack' ? [{ type: 'none', calories: 0, protein: 0, cost: NO_MEAL, uses: [] }] : []),
     ];
+    if (!side || slot !== sideSlot) return all;
+    // Only with a meal that needs no shopping
+    const joined = all.map((option) => ({ ...option, type: 'meal', meal: option.meal ?? meals.find(({ id }) => id === option.id) }))
+      .filter(({ meal, isAtHome }) => meal && isAtHome !== false && canJoin(meal))
+      .map(({ counted, ...option }) => ({ ...withSide(option), cost: option.cost + WITH_SIDE }));
+    return [...all, ...joined];
   };
 
   const used = Object.values(plan).reduce((sum, { calories }) => sum + calories, 0);
@@ -158,11 +182,13 @@ export function planDay({ day, meals, kitchen, shop, history, target, coffee = [
     if (index === rest.length) {
       const total = eaten + used + calories;
       const uses = new Set(picked.flatMap((option) => option.uses));
-      const over = Math.max(0, total - limit);
+      // What comes from the fridge as an addition never takes the day over the target
+      const over = picked.some((option) => option.side) ? Math.max(0, total - goal) * 5 : Math.max(0, total - limit);
       const changed = picked.some(({ type }) => type !== 'menu');
       // A new meal is not of a kind that the rest of the day has
       const twice = changed ? Math.max(0, pairs(picked) - plannedPairs) : 0;
-      const score = cost + twice * REPEATS + uses.size * USES_FRESH + over + (changed ? Math.max(0, goal - total, total - goal) * 0.1 : 0);
+      // With a side at hand every plan is measured by the calories that are left, or an evening with many of them keeps the menu as it is
+      const score = cost + twice * REPEATS + uses.size * USES_FRESH + over + (changed || side ? Math.max(0, goal - total, total - goal) * 0.1 : 0);
       if (!best || score < best.score) best = { score, picked: [...picked] };
       return;
     }
@@ -175,7 +201,7 @@ export function planDay({ day, meals, kitchen, shop, history, target, coffee = [
   visit(0, [], 0, 0);
 
   rest.forEach((slot, index) => {
-    const { cost, counted, uses, ...option } = best.picked[index];
+    const { cost, counted, uses, isAtHome, ...option } = best.picked[index];
     // The fresh food is the reason only when the meal was changed for it
     const wasUsing = options[index][0].uses.length > 0;
     const kind = option.type !== 'menu' && repeated(day.menu[slot].name);

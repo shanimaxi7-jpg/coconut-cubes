@@ -34,6 +34,8 @@ const NO_PICTURE = ['חומוס יבש', 'תפוח עץ מיובש', 'חלב ק�
 
 // How the meals of the menu begin. null: no picture is better than a wrong one.
 const MEALS = {
+  // No picture of a piece of meat yet, and the cucumber next to it would be the wrong one
+  'אסאדו': 'container', 'סטייק': 'container', 'צלי': 'container',
   'חביתה': 'omelette', 'חביתת': 'omelette', 'סלט': 'salad', 'סלט טונה': 'tuna-salad', 'סלט פירות': null, 'גלידת בננה': 'bananas', 'שקשוקה': 'eggs', 'שיבולת שועל': 'oats', 'דייסת שיבולת שועל': 'oats', 'קערת יוגורט': 'yogurt', 'יוגורט': 'yogurt',
   'טוסט אבוקדו': 'avocado', 'טוסט עם אבוקדו': 'avocado', 'טוסט עם חמאת בוטנים': 'peanut-butter', 'טוסט עם טחינה': 'tahini',
   'טופו מקושקש': 'tofu', 'קערת קינואה': 'quinoa', 'אורז מוקפץ': 'tofu-stir-fry', 'אטריות אורז מוקפצות עם טופו': 'tofu-stir-fry',

@@ -93,6 +93,7 @@ function numbers(day, date) {
 const caloriesOf = (option) => (option.type === 'none' ? 'לוותר' : `${option.isRough ? '~' : ''}${Math.round(option.calories)} קל׳`);
 
 function reasonOf(option, cooking) {
+  if (option.side) return `${option.side.item.name} מהמקרר, ${untilText(option.side.item)}`;
   if (option.type === 'fridge') return `מהמקרר, ${untilText(option.item)}`;
   if (option.forFresh) return `${option.forFresh.name}: ${option.forFresh.keep ? keepText(option.forFresh.keep) : untilText(option.forFresh)}`;
   if (option.repeats) return `כבר אכלת ${option.repeats} היום`;
@@ -103,6 +104,7 @@ function reasonOf(option, cooking) {
 
 // Eats what is suggested. A meal that replaced the one of the menu enters the menu of the day, so the day stays true.
 async function eatSuggested({ day, change, draw }, slot, option) {
+  if (option.side) return eatWithSide({ change, draw }, slot, option);
   if (option.type === 'fridge') {
     const done = await eatDish(day.date, slot.id, option.item, { onAnswered: draw });
     await draw();
@@ -121,11 +123,24 @@ async function eatSuggested({ day, change, draw }, slot, option) {
 }
 
 // A meal of dishes from the fridge is saved as foods, so each one can be corrected and leaves the fridge
-async function eatFromFridge({ change, draw }, slot, meal) {
+async function eatFromFridge(context, slot, meal) {
   const items = meal.ingredients.map(({ item: name, amount, unit, calories, protein, box: id }) => {
     const box = id && state.profile.kitchen.items.find((other) => other.id === id);
     return { name, amount: `${amount} ${unit}`, calories, protein, ...(box && { box: takeFrom(box) }) };
   });
+  return saveFoods(context, slot, items);
+}
+
+// A meal, or a dish from the fridge, with a light dish from the fridge next to it
+function eatWithSide(context, slot, { item, meal, side, calories, protein }) {
+  const own = { calories: calories - side.calories, protein: protein - side.protein };
+  return saveFoods(context, slot, [
+    { name: (item ?? meal).name, amount: 'מנה', ...own, ...(item && { box: takeFrom(item) }) },
+    { name: side.item.name, amount: 'מנה', calories: side.calories, protein: side.protein, box: takeFrom(side.item) },
+  ]);
+}
+
+async function saveFoods({ change, draw }, slot, items) {
   const entry = { id: crypto.randomUUID(), slot: slot.id, source: 'text', items, place: 'home', estimated: true, free_meal: false, photo_path: null, time: new Date().toISOString() };
   if (!await change((next) => { next.food_log = addEntry(next.food_log, entry); })) return false;
   await takeBoxes([], items);
@@ -230,7 +245,7 @@ function mealDetails(context, slot, close) {
     option ? h('div', { class: 'meal-row' }, image && h('img', { class: 'meal-picture', src: image, alt: '' }),
       h('div', { class: 'meal-name' }, h('h3', {}, optionName(option)),
         option.type !== 'none' && h('small', {}, `${option.isRough ? 'בערך ' : ''}${nutrition(option)}`),
-        h('small', {}, option.item ? leftText(option.item) : reasonOf(option, cooking(slot.id)))))
+        h('small', {}, option.item && !option.side ? leftText(option.item) : reasonOf(option, cooking(slot.id)))))
       : h('p', {}, 'אין ארוחה בתפריט'),
     list, eat, option && backButton(context, slot, option),
     addButtons(false),
@@ -273,7 +288,7 @@ function moreMeals(context) {
 
 // Food in the fridge that is close to its limit or past it, and is not suggested for a meal
 function fridgeLine(plan) {
-  const suggested = new Set(Object.values(plan).map((option) => option.item?.id));
+  const suggested = new Set(Object.values(plan).flatMap((option) => [option.item?.id, option.side?.item.id]));
   const used = new Set(Object.values(plan).map((option) => option.forFresh?.name));
   // Vegetables that passed their estimate can be seen in the kitchen. Here is only what ends today, or is not safe.
   const groceries = endingNow().filter((grocery) => !used.has(grocery.name) && (isUnsafe(grocery) || (grocery.keep.state === 'soon' && grocery.keep.hours <= 24)));

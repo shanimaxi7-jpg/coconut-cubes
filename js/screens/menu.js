@@ -35,8 +35,9 @@ export const planToday = async ({ day, cooking }) => planDay({
   day, shop: await readyKitchen({ fresh: false }), meals: state.meals, kitchen: state.profile.kitchen, history: state.history,
   target: state.profile.calorie_target, coffee: state.profile.drinks, ready: isReady(cooking),
 });
-export const optionName = (option) => (option.type === 'none' ? 'אפשר לוותר היום' : (option.item ?? option.meal ?? option).name);
-export const optionPicture = (option) => (option.type === 'none' ? null : option.item ? boxPicture(option.item) : mealPicture(optionName(option)));
+const mainName = (option) => (option.item ?? option.meal ?? option).name;
+export const optionName = (option) => (option.type === 'none' ? 'אפשר לוותר היום' : [mainName(option), option.side?.item.name].filter(Boolean).join(' + '));
+export const optionPicture = (option) => (option.type === 'none' ? null : option.item ? boxPicture(option.item) : mealPicture(mainName(option)));
 
 // A week in one screen, one short row for each day: what was really eaten on the days that passed, and the
 // menu of the days that are ahead. A tap opens the day.
@@ -152,7 +153,7 @@ function mealCard(day, slot, option, cooking, draw) {
     const image = optionPicture(option);
     return row({
       lead: image && h('img', { src: image, alt: '' }), name: optionName(option),
-      note: [slot.name, option.type !== 'none' && `${option.isRough ? 'בערך ' : ''}${option.calories} קלוריות`, option.item && 'מהמקרר', `בתפריט: ${meal.name}`].filter(Boolean).join(' · '),
+      note: [slot.name, option.type !== 'none' && `${option.isRough ? 'בערך ' : ''}${option.calories} קלוריות`, (option.item && 'מהמקרר') || (option.side && `${option.side.item.name} מהמקרר`), `בתפריט: ${meal.name}`].filter(Boolean).join(' · '),
     }, swap);
   }
   const image = mealPicture(meal.name);
