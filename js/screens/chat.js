@@ -30,7 +30,11 @@ export async function renderChat() {
   let waiting = false;
   let problem = null;
 
-  const scrollDown = () => requestAnimationFrame(() => scrollTo(0, document.body.scrollHeight));
+  // Only the messages move. The last one stays in view when the keyboard opens and the list gets shorter.
+  let atEnd = true;
+  const scrollDown = () => requestAnimationFrame(() => { list.scrollTop = list.scrollHeight; });
+  list.addEventListener('scroll', () => { atEnd = list.scrollHeight - list.scrollTop - list.clientHeight < 40; }, { passive: true });
+  new ResizeObserver(() => { if (atEnd && list.scrollHeight > list.clientHeight) list.scrollTop = list.scrollHeight; }).observe(list);
 
   let context = null;
   const draw = async () => {

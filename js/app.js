@@ -116,7 +116,7 @@ async function showScreen({ moveFocus = false } = {}) {
     shownDate = today();
     show(content);
     celebrateYesterday().catch(console.error);
-    if (moveFocus) { if (screen !== CHAT) scrollTo(0, 0); root.focus({ preventScroll: true }); }
+    if (moveFocus) { scrollTo(0, 0); root.focus({ preventScroll: true }); }
   } catch (error) {
     console.error(error);
     if (mine === turn) show(loadError(showScreen));
