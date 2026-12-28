@@ -1,4 +1,5 @@
 // Drinks of the day: one tap adds a cup, and its calories count like food
+import { autoProtein } from '../auto-protein.js';
 import { DRINK, addCup, cupsOf, dayTotals, removeCup } from '../calc.js';
 import { saveProfile, state } from '../data.js';
 import { drinkPicture } from '../food-pictures.js';
@@ -54,9 +55,18 @@ function openDrink(drink, draw) {
   name.value = drink?.name ?? '';
   const calories = numberInput(drink?.calories ?? null, { max: '1000', step: '1', required: true });
   const protein = numberInput(drink?.protein ?? null, { max: '100', step: '1' });
+  const note = h('p', { class: 'small', 'aria-live': 'polite' });
+  const auto = autoProtein({
+    food: () => name.value.trim() && `כוס ${name.value.trim()}`, calories, protein, from: drink, say: (text) => { note.textContent = text; },
+  });
+  if (!drink) name.addEventListener('input', auto.foodTyped);
+  calories.addEventListener('input', auto.caloriesTyped);
+  protein.addEventListener('input', auto.proteinTyped);
+  // drinks: gives the list to save, after the protein is there
   const store = (button, drinks) => busy(button, async () => {
     try {
-      await saveProfile({ drinks });
+      await auto.settle();
+      await saveProfile({ drinks: drinks() });
       dialog.close();
       toast('נשמר ✓');
       await draw();
@@ -69,13 +79,13 @@ function openDrink(drink, draw) {
   const save = (event) => {
     event.preventDefault();
     if (!name.value.trim()) { name.value = ''; name.reportValidity(); return; }
-    const saved = { id: drink?.id ?? crypto.randomUUID(), name: name.value.trim(), calories: Math.round(readNumber(calories)), protein: Math.round(readNumber(protein) ?? 0) };
+    const saved = () => ({ id: drink?.id ?? crypto.randomUUID(), name: name.value.trim(), calories: Math.round(readNumber(calories)), protein: Math.round(readNumber(protein) ?? 0) });
     const { drinks } = state.profile;
-    store(button, drink ? drinks.map((other) => (other.id === drink.id ? saved : other)) : [...drinks, saved]);
+    store(button, () => (drink ? drinks.map((other) => (other.id === drink.id ? saved() : other)) : [...drinks, saved()]));
   };
-  const remove = drink && h('button', { type: 'button', class: 'btn cancel', onClick: () => store(remove, state.profile.drinks.filter(({ id }) => id !== drink.id)) }, 'הסרה מהרשימה');
+  const remove = drink && h('button', { type: 'button', class: 'btn cancel', onClick: () => store(remove, () => state.profile.drinks.filter(({ id }) => id !== drink.id)) }, 'הסרה מהרשימה');
   const dialog = openSheet(drink ? 'עריכת משקה' : 'משקה קבוע חדש', h('form', { class: 'stack', onSubmit: save },
-    field('שם', name), h('div', { class: 'two' }, field('קלוריות לכוס', calories), field('חלבון לכוס (ג׳)', protein)),
+    field('שם', name), h('div', { class: 'two' }, field('קלוריות לכוס', calories), field('חלבון לכוס (ג׳)', protein)), note,
     drink && h('p', { class: 'small' }, 'השינוי חל על הכוסות הבאות. מה שכבר נרשם נשאר.'),
     button, remove));
 }

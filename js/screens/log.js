@@ -3,6 +3,7 @@ import { DAY_NAMES, DRINK, EXTRA, NIGHT, SLOTS, addEntry, isLateNight, nightDays
 import { photoUrl, removeFile, state, updateDay, updateKitchen, uploadPhoto } from '../data.js';
 import { boxText, clearMatch, fridgeMatches, hasBox, moveBoxes, takeFrom } from '../from-fridge.js';
 import { askAi, shrinkPhoto } from '../ai.js';
+import { autoProtein } from '../auto-protein.js';
 import { shakeIn } from '../food-kinds.js';
 import { timesMore } from '../amounts.js';
 import { nutrition } from '../meal-view.js';
@@ -27,7 +28,7 @@ function foodRow(item, { byHand, byItself, boxes, isNew, onChange, onEstimate, o
   const amount = h('input', { type: 'text', maxlength: '60' });
   amount.value = item.amount ?? '';
   const calories = numberInput(item.calories, { max: '5000' });
-  const protein = numberInput(item.protein, { max: '500' });
+  const protein = numberInput(item.protein_missing ? null : item.protein, { max: '500' });
   const note = h('div', { class: 'stack small-gap', 'aria-live': 'polite' });
   const again = h('button', { type: 'button', class: 'btn text', onClick: () => busy(again, () => estimate(null, true)) }, 'חישוב מחדש');
   const isEmpty = () => readNumber(calories) === null;
@@ -38,7 +39,7 @@ function foodRow(item, { byHand, byItself, boxes, isNew, onChange, onEstimate, o
 
   const read = () => ({
     name: name.value.trim(), amount: amount.value.trim(), calories: Math.round(readNumber(calories) || 0), protein: Math.round(readNumber(protein) || 0),
-    ...(typed && { typed: true }), ...usesNow(), ...(chosenBox() && { box: takeFrom(chosenBox(), amount.value) }),
+    ...(typed && { typed: true }), ...((typed || auto.isOwn()) && { protein_typed: auto.isOwn() }), ...(auto.isMissing() && { protein_missing: true }), ...usesNow(), ...(chosenBox() && { box: takeFrom(chosenBox(), amount.value) }),
   });
 
   // The dish in the fridge that this food came from. One tap changes it.
@@ -65,6 +66,13 @@ function foodRow(item, { byHand, byItself, boxes, isNew, onChange, onEstimate, o
     onChange();
   };
   let typed = Boolean(item.typed);
+  // Before it was written down who typed the protein, it was typed together with the calories
+  const hasOwnProtein = item.protein_typed ?? Boolean(item.typed && item.protein > 0);
+  const auto = autoProtein({
+    food: () => [name.value.trim(), amount.value.trim()].filter(Boolean).join(', '), calories, protein, isOwn: hasOwnProtein,
+    from: item.calories > 0 && !item.protein_missing && (item.protein > 0 || !item.typed) ? { calories: item.calories, protein: item.protein ?? 0 } : null,
+    say: (text) => say(h('small', {}, text)), onFill: () => { base.protein = readNumber(protein); onChange(); },
+  });
   // The numbers are Shani's own, not an estimate
   let kept = byHand;
   let isStale = false;
@@ -82,6 +90,7 @@ function foodRow(item, { byHand, byItself, boxes, isNew, onChange, onEstimate, o
     run += 1;
     pending = null;
     clearTimeout(timer);
+    auto.stop();
     isStale = false;
     gaveUp = false;
     isAsking = false;
@@ -95,12 +104,14 @@ function foodRow(item, { byHand, byItself, boxes, isNew, onChange, onEstimate, o
     if (now.name === base.name && now.amount === base.amount) {
       if (base.calories !== null) setNumbers(base);
       say();
+      auto.schedule();
       return;
     }
-    if (!now.name || (base.calories === null && !byItself) || isFillingIn(now)) { say(); return; }
+    if (!now.name || (base.calories === null && !byItself) || isFillingIn(now)) { say(); if (kept) auto.foodTyped(); return; }
     const times = base.calories !== null && now.name === base.name ? timesMore(base.amount, now.amount) : null;
     if (times !== null) {
-      setNumbers({ calories: base.calories * times, protein: (base.protein ?? 0) * times });
+      setNumbers({ calories: base.calories * times, protein: base.protein === null ? null : base.protein * times });
+      auto.schedule();
       say(h('small', {}, 'המספרים עודכנו לפי הכמות.'));
       return;
     }
@@ -109,18 +120,19 @@ function foodRow(item, { byHand, byItself, boxes, isNew, onChange, onEstimate, o
     // In a new row the amount usually comes next, so it waits until the row is left
     if (base.calories !== null || now.amount) timer = setTimeout(start, PAUSE);
   };
-  const numbersTyped = () => {
+  const numbersTyped = (change) => {
     cancel();
     typed = !isEmpty();
     kept = typed;
-    base = { ...read(), calories: readNumber(calories) };
     say();
+    change();
+    base = { ...read(), calories: readNumber(calories), protein: readNumber(protein) };
     onChange();
   };
   name.addEventListener('input', foodChanged);
   amount.addEventListener('input', foodChanged);
-  calories.addEventListener('input', numbersTyped);
-  protein.addEventListener('input', numbersTyped);
+  calories.addEventListener('input', () => numbersTyped(auto.caloriesTyped));
+  protein.addEventListener('input', () => numbersTyped(auto.proteinTyped));
 
   const start = () => {
     clearTimeout(timer);
@@ -132,6 +144,9 @@ function foodRow(item, { byHand, byItself, boxes, isNew, onChange, onEstimate, o
   // Returns whether the row is ready to be saved. After a failure the next save keeps the numbers as they are.
   const estimate = async (clarification = null, noQuestion = false) => {
     const food = read();
+    // Protein that was typed without calories stays
+    const ownProtein = auto.isOwn() && isEmpty() ? readNumber(protein) : null;
+    const wasOwn = auto.isOwn();
     cancel();
     const mine = run;
     if (!food.name) { say(h('small', { class: 'error-text' }, 'צריך לכתוב קודם מה אכלת.')); return false; }
@@ -151,11 +166,10 @@ function foodRow(item, { byHand, byItself, boxes, isNew, onChange, onEstimate, o
       typed = false;
       kept = false;
       const fresh = sumItems(result.items);
-      // Calories that were typed without protein go back alone, and the new protein stays
-      if (own && !own.protein) own.protein = fresh.protein;
-      setNumbers(fresh);
+      setNumbers({ ...fresh, protein: ownProtein ?? fresh.protein });
+      auto.set(fresh, ownProtein !== null);
       base = { ...read(), name: food.name, amount: food.amount, uses: usesOfAll(result.items) };
-      say(h('small', {}, 'המספרים חושבו מחדש.'), own && h('button', { type: 'button', class: 'btn text', onClick: () => { setNumbers(own); numbersTyped(); } }, `להחזיר ל-${own.calories} קלוריות`));
+      say(h('small', {}, 'המספרים חושבו מחדש.'), own && h('button', { type: 'button', class: 'btn text', onClick: () => { setNumbers(own); numbersTyped(() => { auto.set(fresh, wasOwn); auto.caloriesTyped(); }); } }, `להחזיר ל-${own.calories} קלוריות`));
       onEstimate();
       return true;
     } catch (error) {
@@ -177,7 +191,9 @@ function foodRow(item, { byHand, byItself, boxes, isNew, onChange, onEstimate, o
       toast(isEmpty() ? 'עוד לא נשמר, כי החישוב לא הצליח. אפשר לנסות שוב, או לכתוב את הקלוריות.' : 'עוד לא נשמר. המספרים לא התעדכנו, ושמירה נוספת תשאיר אותם כמו שהם.', true);
       return false;
     }
-    return !isEmpty();
+    if (isEmpty()) return false;
+    await auto.settle();
+    return true;
   };
 
   const view = h('fieldset', { class: 'item' }, h('legend', { class: 'sr-only' }, 'מאכל'),
@@ -186,13 +202,15 @@ function foodRow(item, { byHand, byItself, boxes, isNew, onChange, onEstimate, o
     boxArea, note, again);
   view.addEventListener('focusout', (event) => {
     if (view.contains(event.relatedTarget)) return;
-    if (isStale) start();
-    else if (isFillingIn(read())) base = { ...base, name: name.value.trim(), amount: amount.value.trim() };
+    if (isStale) { start(); return; }
+    auto.fill();
+    if (isFillingIn(read())) base = { ...base, name: name.value.trim(), amount: amount.value.trim() };
   });
   say();
   drawBoxes();
+  auto.schedule();
   // Numbers that are still missing stay missing, and not zero
-  const readUnsaved = () => ({ ...read(), ...(isEmpty() && { calories: null, protein: null }) });
+  const readUnsaved = () => ({ ...read(), ...(isEmpty() && { calories: null }), protein: readNumber(protein) });
   return { view, read, readUnsaved, refresh, drawBoxes };
 }
 
@@ -411,7 +429,8 @@ export function openLog({ date, slot, entry = null, file = null, replaces = fals
           draft.saved = true;
           if (!entry) forgetUnsaved();
           dialog.close();
-          toast(`נשמר${day === date ? '' : ` ליום ${DAY_NAMES[weekday(day)]}`} ✓ ${Math.round(sumItems(fields.items).calories)} קלוריות`);
+          const lacksProtein = fields.items.some((item) => item.protein_missing);
+          toast(`נשמר${day === date ? '' : ` ליום ${DAY_NAMES[weekday(day)]}`} ✓ ${Math.round(sumItems(fields.items).calories)} קלוריות${lacksProtein ? '. החלבון לא חושב, אפשר להשלים אותו בארוחה' : ''}`);
           if (hasBox(entry?.items ?? []) || hasBox(fields.items)) await takeBoxes(entry?.items ?? [], fields.items);
           onSaved();
           if (!inPanel) await askWhatIsLeft(fields.items.map(({ box }) => box?.id), onSaved);

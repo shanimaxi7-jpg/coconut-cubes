@@ -1,6 +1,7 @@
 // My kitchen: a picture of the fridge and the freezer with what is inside, and the groceries at home
 import { EXTRA, NIGHT, SLOTS, DAY_NAMES, shortDate, sumItems, today, weekday } from '../calc.js';
 import { askAi } from '../ai.js';
+import { autoProtein } from '../auto-protein.js';
 import { nutrition } from '../meal-view.js';
 import { comingMenus, eatPortion, loadShop, readyKitchen, state, stockNow, updateKitchen } from '../data.js';
 import { PLACES, byGroup, groceryName, groupOf, placeOf, productIn, productNamed, removeGrocery, setPlace, setToBuy } from '../groceries.js';
@@ -264,7 +265,8 @@ export async function openPortions(date, slot, onSaved, { inPanel = false } = {}
 const forInput = (date) => `${isoDay(date)}T${date.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`;
 
 // What went into the pot, how many portions it makes and the numbers of one portion. All of it is optional.
-function portionFields(item) {
+// nameOf: gives the name of the dish
+function portionFields(item, nameOf) {
   const isNew = !item?.portions;
   const text = h('textarea', { rows: '3', maxlength: '450', placeholder: 'למשל: קילו חזה עוף, 2 כוסות אורז, 2 בצלים, 3 כפות שמן זית' });
   text.value = item?.recipe ?? '';
@@ -292,13 +294,20 @@ function portionFields(item) {
     if (typed) return Boolean(base) && recipe !== base;
     return recipe !== base || readNumber(calories) === null;
   };
+  const auto = autoProtein({
+    food: () => (text.value.trim() ? `מנה אחת של ${nameOf()}, שבסיר שלה יש: ${text.value.trim()}` : nameOf()), calories, protein,
+    isOwn: item?.protein_typed ?? Boolean(item?.typed && item.protein !== null), from: item?.calories > 0 && Number.isFinite(item.protein) ? { calories: item.calories, protein: item.protein } : null,
+    say: (message) => say(message, 'small'),
+  });
   const share = () => {
     calories.value = String(Math.round(pot.calories / made()));
     protein.value = String(Math.round(pot.protein / made()));
+    auto.set({ calories: pot.calories / made(), protein: pot.protein / made() });
   };
   const cancel = () => {
     run += 1;
     pending = null;
+    auto.stop();
     gaveUp = false;
     isAsking = false;
   };
@@ -309,7 +318,7 @@ function portionFields(item) {
     else redraw(answerArea);
   });
   portions.addEventListener('input', () => { if (isNew && pot && !typed && made() > 0) share(); });
-  for (const input of [calories, protein]) input.addEventListener('input', () => { cancel(); typed = readNumber(calories) !== null; redraw(answerArea); });
+  for (const [input, change] of [[calories, auto.caloriesTyped], [protein, auto.proteinTyped]]) input.addEventListener('input', () => { cancel(); redraw(answerArea); change(); typed = readNumber(calories) !== null; });
   // The field was left, so the recipe is complete
   for (const input of [text, portions]) input.addEventListener('change', () => { if (isStale()) start(); });
 
@@ -347,6 +356,7 @@ function portionFields(item) {
     while (pending || isStale()) {
       if (!await start()) { isAsking = false; return false; }
     }
+    await auto.settle();
     return true;
   };
   const ask = (question) => {
@@ -367,7 +377,7 @@ function portionFields(item) {
     uses: () => (pot && text.value.trim() === base ? pot.uses : null) ?? null,
     read: () => ({
       recipe: text.value.trim(), portions: readNumber(portions) || null, made: made() || null,
-      calories: readNumber(calories), protein: readNumber(protein), typed,
+      calories: readNumber(calories), protein: readNumber(protein), typed, ...(typed && { protein_typed: auto.isOwn() }),
     }),
   };
 }
@@ -391,7 +401,7 @@ function openForm(item, change, message = null, openOther = null) {
   const choices = h('div', { class: 'stack' });
   const keepArea = h('div');
   const portionArea = h('div');
-  const portion = portionFields(item);
+  const portion = portionFields(item, () => name.value.trim());
   const button = h('button', { type: 'submit', class: 'btn' }, 'שמירה');
 
   const pills = (label, list, key) => h('div', { class: 'pills', role: 'group', 'aria-label': label }, list.map((option) => {
