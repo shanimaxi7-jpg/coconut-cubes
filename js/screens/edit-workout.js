@@ -9,7 +9,7 @@ const dayName = (date) => `יום ${DAY_NAMES[weekday(date)]}, ${shortDate(date)
 const isRest = ({ type }) => !type || type === 'rest';
 
 // Pills where one is chosen. onPick gets its id.
-function choice(label, options, onPick, chosen = null) {
+export function choice(label, options, onPick, chosen = null) {
   const view = h('div', { class: 'pills', role: 'group', 'aria-label': label });
   const draw = () => view.replaceChildren(...options.map(({ id, name }) =>
     h('button', { type: 'button', class: 'pill', 'aria-pressed': String(id === chosen), onClick: () => { chosen = id; draw(); onPick(id); } }, name)));

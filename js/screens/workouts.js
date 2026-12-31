@@ -3,8 +3,8 @@ import { getDay, moveExercises, state, swapWorkouts, updateDay } from '../data.j
 import { busy, checkbox, field, h, icon, numberInput, openChoices, openLive, openSheet, readNumber, redraw, row, saveFailed, screenHead, toast } from '../ui.js';
 import { exerciseInfo, exerciseRow } from './exercise.js';
 import { physioRow } from './physio.js';
-import { deleteOther, openExerciseList, openLater, openOther } from './edit-workout.js';
-import { backToPlan } from '../workout-edit.js';
+import { choice, deleteOther, openExerciseList, openLater, openOther } from './edit-workout.js';
+import { addOther, backToPlan } from '../workout-edit.js';
 
 let selected = null;
 
@@ -106,6 +106,9 @@ export function workoutLine(day) {
     workoutDone(workout) ? h('span', { class: 'flower' }) : icon('chevron'));
 }
 
+const TREADMILL = 'הליכון';
+const isBike = (extra) => /אופני/.test(extra ?? '');
+
 // A future day can be viewed, and is filled in when it arrives
 function workoutRows(day, change, locked) {
   const { workout } = day;
@@ -117,16 +120,20 @@ function workoutRows(day, change, locked) {
         next.extra_done = done;
         if (minutes) next.extra = next.extra.replace(/^\d+/, String(minutes));
       }),
+      ...(isBike(workout.extra) && {
+        note: !workout.extra_done && !locked && 'אפשר להחליף בהליכון',
+        swap: (minutes) => change((next) => addOther(next, { id: crypto.randomUUID(), name: TREADMILL, minutes, done: true }, 'extra')),
+      }),
     }),
     workout.walk && walkRow(workout, change, locked),
     workout.yoga && timedRow({
       name: 'יוגה', note: workout.yoga.minutes ? `${workout.yoga.minutes} דקות` : null, minutes: workout.yoga.minutes ?? null, done: workout.yoga.done, locked,
       save: (minutes, done) => change(({ workout: next }) => { next.yoga = { done, minutes }; }),
     }),
-    ...(workout.others ?? []).map(({ id, name, minutes, done }) => timedRow({
-      name, note: minutes ? `${minutes} דקות` : null, minutes, done, locked,
+    ...(workout.others ?? []).map(({ id, name, minutes, done, extra }) => timedRow({
+      name, note: [minutes && `${minutes} דקות`, isBike(extra) && 'במקום אופניים'].filter(Boolean).join(' · ') || null, minutes, done, locked,
       save: (newMinutes, isDone) => change(({ workout: next }) => { Object.assign(next.others.find((other) => other.id === id), { minutes: newMinutes, done: isDone }); }),
-      remove: () => deleteOther(change, id),
+      remove: () => deleteOther(change, id), removeText: isBike(extra) && !workout.extra ? 'לחזור לאופניים' : 'מחיקה',
     })),
   ].filter(Boolean);
 }
@@ -142,17 +149,21 @@ const activityRows = (day, change, locked) => activitiesOn(state.profile.workout
 
 const doneBox = (name, done, onChange, locked) => h('span', { class: 'check-area' }, checkbox(`ביצעתי: ${name}`, done, onChange, { disabled: locked }));
 
-// Something that is measured in minutes: a tap on the name changes how long it really took
-function timedRow({ name, note, minutes, done, locked, save, remove }) {
+// Something that is measured in minutes: a tap on the name changes how long it really took.
+// swap: saves the treadmill instead of the bicycle, on this day only.
+function timedRow({ name, note, minutes, done, locked, save, swap, remove, removeText = 'מחיקה' }) {
   const open = () => {
+    let isSwapped = false;
     const input = numberInput(minutes, { min: '1', max: '600', step: '1', required: true, inputmode: 'numeric' });
     const button = h('button', { type: 'submit', class: 'btn' }, 'שמירה וסימון וי');
     const submit = (event) => {
       event.preventDefault();
-      busy(button, async () => { if (await save(readNumber(input), true)) dialog.close(); });
+      busy(button, async () => { if (await (isSwapped ? swap(readNumber(input)) : save(readNumber(input), true))) dialog.close(); });
     };
-    const dialog = openSheet(name, h('form', { class: 'stack', onSubmit: submit }, field('כמה דקות עשית', input), button,
-      remove && h('button', { type: 'button', class: 'btn text', onClick: async () => { if (await remove()) dialog.close(); } }, 'מחיקה')));
+    const dialog = openSheet(swap ? 'מה עשית?' : name, h('form', { class: 'stack', onSubmit: submit },
+      swap && choice('מה עשית?', [{ id: 'bike', name: 'אופניים' }, { id: 'treadmill', name: TREADMILL }], (id) => { isSwapped = id === 'treadmill'; }, 'bike'),
+      field('כמה דקות עשית', input), button,
+      remove && h('button', { type: 'button', class: 'btn text', onClick: async () => { if (await remove()) dialog.close(); } }, removeText)));
   };
   return row({ lead: icon('clock'), name, note, disabled: locked, label: `${[name, note].filter(Boolean).join(', ')}. שינוי הדקות`, onClick: open },
     doneBox(name, done, () => save(minutes, !done), locked));
