@@ -3,6 +3,7 @@ import { DAY_NAMES, DRINK, EXTRA, MEASURES, NIGHT, SLOTS, byTime, dayTotals, did
 import { getDay, photoUrl, state } from '../data.js';
 import { nutrition } from '../meal-view.js';
 import { h, icon, openSheet, redraw } from '../ui.js';
+import { walkText } from '../workout-edit.js';
 import { exerciseNumbers } from './exercise.js';
 
 const PAGE = 7;
@@ -82,9 +83,9 @@ function workout({ workout: done }) {
   const lines = [
     ...(done.exercises ?? []).filter((exercise) => exercise.done).map((exercise) => `${state.exercises[exercise.exercise_id]?.name ?? exercise.name}: ${exerciseNumbers(exercise)}`),
     done.extra_done && done.extra,
-    walk?.done && ['הליכה', walk.minutes && `${walk.minutes} דקות`, walk.speed && `${walk.speed} קמ"ש`, walk.incline && `שיפוע ${walk.incline}`, walk.calories && `${walk.calories} קלוריות`].filter(Boolean).join(' · '),
+    walk?.done && ['הליכה', walkText(walk)].filter(Boolean).join(' · '),
     done.yoga?.done && ['יוגה', done.yoga.minutes && `${done.yoga.minutes} דקות`].filter(Boolean).join(' · '),
-    ...(done.others ?? []).filter((other) => other.done).map(({ name, minutes }) => [name, minutes && `${minutes} דקות`].filter(Boolean).join(' · ')),
+    ...(done.others ?? []).filter((other) => other.done).map((other) => [other.name, walkText(other)].filter(Boolean).join(' · ')),
     done.makeup_minutes && `השלמת הליכה · ${done.makeup_minutes} דקות`,
   ].filter(Boolean);
   return h('section', {}, h('h3', {}, done.title),

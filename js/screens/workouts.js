@@ -4,7 +4,7 @@ import { busy, checkbox, field, h, icon, numberInput, openChoices, openLive, ope
 import { exerciseInfo, exerciseRow } from './exercise.js';
 import { physioRow } from './physio.js';
 import { choice, deleteOther, openExerciseList, openLater, openOther } from './edit-workout.js';
-import { addOther, backToPlan } from '../workout-edit.js';
+import { addOther, backToPlan, isWalking, walkText } from '../workout-edit.js';
 
 let selected = null;
 
@@ -122,19 +122,21 @@ function workoutRows(day, change, locked) {
       }),
       ...(isBike(workout.extra) && {
         note: !workout.extra_done && !locked && 'אפשר להחליף בהליכון',
-        swap: (minutes) => change((next) => addOther(next, { id: crypto.randomUUID(), name: TREADMILL, minutes, done: true }, 'extra')),
+        swap: (values) => change((next) => addOther(next, { id: crypto.randomUUID(), name: TREADMILL, ...values, done: true }, 'extra')),
       }),
     }),
-    workout.walk && walkRow(workout, change, locked),
+    workout.walk && plannedWalkRow(workout, change, locked),
     workout.yoga && timedRow({
       name: 'יוגה', note: workout.yoga.minutes ? `${workout.yoga.minutes} דקות` : null, minutes: workout.yoga.minutes ?? null, done: workout.yoga.done, locked,
       save: (minutes, done) => change(({ workout: next }) => { next.yoga = { done, minutes }; }),
     }),
-    ...(workout.others ?? []).map(({ id, name, minutes, done, extra }) => timedRow({
-      name, note: [minutes && `${minutes} דקות`, isBike(extra) && 'במקום אופניים'].filter(Boolean).join(' · ') || null, minutes, done, locked,
-      save: (newMinutes, isDone) => change(({ workout: next }) => { Object.assign(next.others.find((other) => other.id === id), { minutes: newMinutes, done: isDone }); }),
-      remove: () => deleteOther(change, id), removeText: isBike(extra) && !workout.extra ? 'לחזור לאופניים' : 'מחיקה',
-    })),
+    ...(workout.others ?? []).map((other) => {
+      const { id, name, minutes, done, extra } = other;
+      const save = (values) => change(({ workout: next }) => { Object.assign(next.others.find((item) => item.id === id), values); });
+      const remove = { remove: () => deleteOther(change, id), removeText: isBike(extra) && !workout.extra ? 'לחזור לאופניים' : 'מחיקה' };
+      if (isWalking(other)) return walkRow(other, { locked, ...remove, save: (values) => save({ ...values, done: true }), toggle: () => save({ done: !done }) });
+      return timedRow({ name, note: walkText(other) || null, minutes, done, locked, ...remove, save: (newMinutes, isDone) => save({ minutes: newMinutes, done: isDone }) });
+    }),
   ].filter(Boolean);
 }
 
@@ -153,49 +155,66 @@ const doneBox = (name, done, onChange, locked) => h('span', { class: 'check-area
 // swap: saves the treadmill instead of the bicycle, on this day only.
 function timedRow({ name, note, minutes, done, locked, save, swap, remove, removeText = 'מחיקה' }) {
   const open = () => {
-    let isSwapped = false;
+    let details = null;
     const input = numberInput(minutes, { min: '1', max: '600', step: '1', required: true, inputmode: 'numeric' });
+    const fields = h('div', {});
+    const pick = (id) => {
+      details = id === 'treadmill' ? walkDetails({}, input) : null;
+      fields.replaceChildren(details?.view ?? field('כמה דקות עשית', input));
+    };
+    pick('bike');
     const button = h('button', { type: 'submit', class: 'btn' }, 'שמירה וסימון וי');
     const submit = (event) => {
       event.preventDefault();
-      busy(button, async () => { if (await (isSwapped ? swap(readNumber(input)) : save(readNumber(input), true))) dialog.close(); });
+      busy(button, async () => { if (await (details ? swap(details.read()) : save(readNumber(input), true))) dialog.close(); });
     };
     const dialog = openSheet(swap ? 'מה עשית?' : name, h('form', { class: 'stack', onSubmit: submit },
-      swap && choice('מה עשית?', [{ id: 'bike', name: 'אופניים' }, { id: 'treadmill', name: TREADMILL }], (id) => { isSwapped = id === 'treadmill'; }, 'bike'),
-      field('כמה דקות עשית', input), button,
-      remove && h('button', { type: 'button', class: 'btn text', onClick: async () => { if (await remove()) dialog.close(); } }, removeText)));
+      swap && choice('מה עשית?', [{ id: 'bike', name: 'אופניים' }, { id: 'treadmill', name: TREADMILL }], pick, 'bike'),
+      fields, button,
+      remove && removeButton(remove, removeText, () => dialog.close())));
   };
   return row({ lead: icon('clock'), name, note, disabled: locked, label: `${[name, note].filter(Boolean).join(', ')}. שינוי הדקות`, onClick: open },
     doneBox(name, done, () => save(minutes, !done), locked));
 }
 
-const walkText = ({ minutes, speed, incline, calories }) =>
-  [minutes && `${minutes} דקות`, speed && `${speed} קמ"ש`, incline && `שיפוע ${incline}`, calories && `${calories} קל׳`].filter(Boolean).join(' · ');
+const removeButton = (remove, text, close) => h('button', { type: 'button', class: 'btn text', onClick: async () => { if (await remove()) close(); } }, text);
 
-function walkRow(workout, change, locked) {
+function walkDetails({ speed, incline, calories }, minutes) {
+  const inputs = {
+    minutes,
+    speed: numberInput(speed, { max: '30' }),
+    incline: numberInput(incline, { max: '30' }),
+    calories: numberInput(calories, { max: '3000' }),
+  };
+  return {
+    view: h('div', { class: 'two' }, field('זמן (דקות)', minutes), field('מהירות (קמ"ש)', inputs.speed), field('שיפוע', inputs.incline), field('קלוריות', inputs.calories)),
+    read: () => Object.fromEntries(Object.entries(inputs).map(([name, input]) => [name, readNumber(input)])),
+  };
+}
+
+function plannedWalkRow(workout, change, locked) {
   const { walk } = workout;
   const save = (values) => change((next) => { next.workout.walk = { ...next.workout.walk, ...values, planned: plannedMinutes(next.workout, state.profile.workout_plan) || null, done: true }; });
   const toggle = () => (walk.done ? change((next) => { next.workout.walk.done = false; }) : save({}));
-  return row({ lead: icon('walk'), name: 'הליכה', note: walkText(walk), disabled: locked, label: `הליכה, ${walkText(walk)}. שינוי הפרטים`, onClick: () => openWalk(walk, save) },
-    doneBox('הליכה', walk.done, toggle, locked));
+  return walkRow({ name: 'הליכה', ...walk }, { save, toggle, locked });
 }
 
-function openWalk(walk, save) {
-  const inputs = {
-    minutes: numberInput(walk.minutes, { max: '600' }),
-    speed: numberInput(walk.speed, { max: '30' }),
-    incline: numberInput(walk.incline, { max: '30' }),
-    calories: numberInput(walk.calories, { max: '3000' }),
-  };
-  const button = h('button', { type: 'submit', class: 'btn' }, 'שמירת ההליכה');
+function walkRow(walk, { save, toggle, locked, remove, removeText }) {
+  const { name, done, extra } = walk;
+  const text = [walkText(walk), isBike(extra) && !walk.speed && !walk.incline && 'במקום אופניים'].filter(Boolean).join(' · ');
+  return row({ lead: icon('walk'), name, note: text, disabled: locked, label: `${name}, ${text}. שינוי הפרטים`, onClick: () => openWalk(walk, save, remove, removeText) },
+    doneBox(name, done, toggle, locked));
+}
+
+function openWalk(walk, save, remove, removeText) {
+  const details = walkDetails(walk, numberInput(walk.minutes, { max: '600' }));
+  const button = h('button', { type: 'submit', class: 'btn' }, 'שמירה וסימון וי');
   const submit = (event) => {
     event.preventDefault();
-    const values = Object.fromEntries(Object.entries(inputs).map(([name, input]) => [name, readNumber(input)]));
-    busy(button, async () => { if (await save(values)) { dialog.close(); toast('ההליכה נשמרה ✓'); } });
+    busy(button, async () => { if (await save(details.read())) { dialog.close(); toast(`${walk.name}: נשמר ✓`); } });
   };
-  const dialog = openSheet('מה עשית בפועל?', h('form', { class: 'stack', onSubmit: submit },
-    h('div', { class: 'two' }, field('זמן (דקות)', inputs.minutes), field('מהירות (קמ"ש)', inputs.speed), field('שיפוע', inputs.incline), field('קלוריות', inputs.calories)),
-    button));
+  const dialog = openSheet(walk.name, h('form', { class: 'stack', onSubmit: submit }, details.view, button,
+    remove && removeButton(remove, removeText, () => dialog.close())));
 }
 
 const dayName = (date) => `יום ${DAY_NAMES[weekday(date)]}, ${shortDate(date)}`;

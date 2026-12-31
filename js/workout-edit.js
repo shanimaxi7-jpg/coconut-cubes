@@ -1,9 +1,14 @@
 // Changing what a workout was: something else, something more, or a day without one. No page code here.
-// workout.others: things measured in minutes, { id, name, minutes, done }. One that came instead of the extra keeps it in "extra".
+// workout.others: things measured in minutes, { id, name, minutes, done }; a walk also has speed, incline and calories. One that came instead of the extra keeps it in "extra".
 // workout.replaced: the workout that was there before, for the way back to the plan.
 import { workoutOfPlan } from './calc.js';
 
 export const OTHER_NAMES = ['ריקוד', 'הליכון', 'הליכה', 'אופניים', 'יוגה', 'גלישה', 'פילאטיס', 'שחייה', 'ריצה'];
+
+// A walk, on the treadmill or not, also has a speed and the like
+export const isWalking = ({ name }) => /^(הליכה|הליכון)/.test(name);
+export const walkText = ({ minutes, speed, incline, calories }) =>
+  [minutes && `${minutes} דקות`, speed && `${speed} קמ"ש`, incline && `שיפוע ${incline}`, calories && `${calories} קל׳`].filter(Boolean).join(' · ');
 
 const EMPTY = { extra: null, extra_done: false, exercises: [], walk: null, yoga: null };
 
@@ -15,20 +20,21 @@ const replace = (day, next) => {
 };
 
 // instead: 'all' for the whole workout, 'extra' for the bicycle after it, or null for something more
-export function addOther(day, { id, name, minutes, done }, instead) {
-  const other = { id, name, minutes, done };
+export function addOther(day, other, instead) {
+  const { name } = other;
   const { type } = day.workout;
   if (instead === 'all' || !type || type === 'rest') {
     replace(day, { type: 'other', title: name, others: [other] });
     return;
   }
   const { workout } = day;
-  if (instead === 'extra') {
-    other.extra = workout.extra;
+  const isInstead = instead === 'extra' && workout.extra;
+  const added = { ...other, ...(isInstead && { extra: workout.extra }) };
+  if (isInstead) {
     workout.extra = null;
     workout.extra_done = false;
   }
-  workout.others = [...(workout.others ?? []), other];
+  workout.others = [...(workout.others ?? []), added];
 }
 
 export function removeOther(day, id) {
