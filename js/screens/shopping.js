@@ -1,21 +1,32 @@
 // The shopping list: what the menu of the coming seven days needs, and what was added by hand
 import { DAY_NAMES, SLOTS, addDays, shortDate, today, weekday } from '../calc.js';
 import { comingMenus, readyKitchen, state, stockNow, updateKitchen } from '../data.js';
-import { buyAgain, byGroup, dontBuy, groceryBefore, groceryName, mealsWith, needs, restoreGrocery, setToBuy, shoppingList } from '../groceries.js';
+import { PLACES, buyAgain, byGroup, dontBuy, groceryBefore, groceryName, mealsWith, needs, placeOf, restoreGrocery, setToBuy, shoppingList } from '../groceries.js';
 import { leftText, purchase, putAtHome } from '../stock.js';
-import { busy, checkbox, h, icon, iconButton, openLive, redraw, row as line, saveFailed, screenHead } from '../ui.js';
+import { busy, checkbox, h, icon, iconButton, openLive, redraw, row as line, saveFailed, screenHead, toast } from '../ui.js';
 import { foodTabs } from './food-tabs.js';
 import { openPurchase } from './purchase.js';
 import { spendingRow } from './spending.js';
 import { openHomeList, openStock } from './kitchen.js';
 import { swapButton } from './menu.js';
 
+// A ticked line leaves a moment after the last tick, so the list never jumps under the finger
+const LEAVES_AFTER = 900;
+
+// Makes the children of a parent the wanted ones, without touching those that are already in place
+function sync(parent, wanted) {
+  for (const child of [...parent.children]) if (!wanted.includes(child)) child.remove();
+  wanted.forEach((child, index) => { if (parent.children[index] !== child) parent.insertBefore(child, parent.children[index] ?? null); });
+}
+
 export async function renderShopping() {
   const body = h('div', { class: 'stack' });
   let [shop, { menus, ready }] = await Promise.all([readyKitchen(), comingMenus()]);
   const atHome = (name) => stockNow(ready).find((row) => row.name === name);
-  // What was ticked in this visit stays in its place, so the next line does not jump under the finger
+  // What was ticked in this visit: gone from the list, and kept at the bottom for a tick by mistake
   const bought = new Map();
+  const gone = new Set();
+  let leaving;
   const taken = new Map();
 
   const change = async (mutate) => {
@@ -34,12 +45,17 @@ export async function renderShopping() {
     const before = groceryBefore(state.profile.kitchen, line.name);
     const { grams } = purchase(shop, line);
     const left = atHome(line.name)?.left ?? 0;
-    bought.set(line.name, { line, before });
-    if (!await change((kitchen) => putAtHome(kitchen, line.name, grams, 'list', left))) { bought.delete(line.name); draw(); }
+    const item = { line, before };
+    bought.set(line.name, item);
+    clearTimeout(leaving);
+    leaving = setTimeout(() => { for (const name of bought.keys()) gone.add(name); draw(); }, LEAVES_AFTER);
+    if (!await change((kitchen) => putAtHome(kitchen, line.name, grams, 'list', left))) { bought.delete(line.name); gone.delete(line.name); draw(); return; }
+    toast(`${line.name}: עכשיו ${PLACES.find(({ id }) => id === placeOf(shop, state.profile.kitchen, line.name)).in} ✓`, false, { text: 'ביטול', run: () => { if (bought.get(line.name) === item) undo(item); } });
   };
   const undo = async ({ line, before }) => {
+    const wasGone = gone.delete(line.name);
     bought.delete(line.name);
-    if (!await change((kitchen) => restoreGrocery(kitchen, before))) { bought.set(line.name, { line, before }); draw(); }
+    if (!await change((kitchen) => restoreGrocery(kitchen, before))) { bought.set(line.name, { line, before }); if (wasGone) gone.add(line.name); draw(); }
   };
 
   // Not buying it: the line stays in its place in this visit, and later it is in the list at the bottom
@@ -97,35 +113,68 @@ export async function renderShopping() {
     const done = bought.get(line.name);
     const { text: amount } = purchase(shop, line);
     const text = amount ? `${line.name}: ${amount}` : line.name;
-    const box = checkbox(`קניתי: ${text}`, Boolean(done), () => { box.disabled = true; if (done) undo(done); else buy(line); });
+    const box = checkbox(`קניתי: ${text}`, Boolean(done), () => {
+      box.disabled = true;
+      drawn.delete(line.name);
+      const item = bought.get(line.name);
+      if (item) undo(item);
+      else buy(line);
+    });
     return h('li', { class: done ? 'bought' : '' }, h('label', { class: 'shop' }, box, h('span', {}, text)),
       done && iconButton('write', `כמות אחרת: ${line.name}`, () => openStock(shop, change, line.name)),
       !done && iconButton('close', `לא לקנות: ${line.name}`, () => takeOff(line)));
   };
-  const list = h('div', { class: 'stack' });
+  // A tick touches only its own line: every other line on the screen stays the same element
+  const drawn = new Map();
+  const rowOf = (line) => {
+    const key = [purchase(shop, line).text, line.missing, bought.has(line.name), taken.has(line.name)].join('|');
+    if (drawn.get(line.name)?.key !== key) drawn.set(line.name, { key, view: row(line) });
+    return drawn.get(line.name).view;
+  };
+  const groups = new Map();
+  const card = h('section', { class: 'card shop-groups' });
+  const drawLines = (lines) => {
+    const wanted = byGroup(lines, shop);
+    sync(card, wanted.map((group) => {
+      if (!groups.has(group.name)) {
+        const view = h('ul', { class: 'shop-list' });
+        groups.set(group.name, { view, box: h('div', {}, h('h3', {}, group.name), view) });
+      }
+      const { view, box } = groups.get(group.name);
+      sync(view, group.lines.map(rowOf));
+      return box;
+    }));
+  };
+  const nothing = h('p', {});
+  const rest = h('div', { class: 'stack' });
+  const list = h('div', { class: 'stack' }, card, nothing, rest);
   const draw = () => {
     const { lines, leftOut, off } = shoppingList(menus, state.meals, shop, state.profile.kitchen, stockNow(ready));
     // A line that was ticked by mistake is where it was
     for (const name of taken.keys()) if (!off.includes(name)) taken.delete(name);
     const kept = new Map([...bought, ...taken]);
-    const shown = [...lines.filter(({ name }) => !kept.has(name)), ...[...kept.values()].map((item) => item.line)];
+    const shown = [...lines.filter(({ name }) => !kept.has(name)), ...[...kept.values()].map((item) => item.line).filter(({ name }) => !gone.has(name))];
+    const inCart = [...gone].map((name) => bought.get(name)?.line).filter(Boolean);
     const home = leftOut.filter((name) => !bought.has(name));
     const isOpen = list.querySelector('.off-list')?.open ?? false;
+    const isCartOpen = list.querySelector('.cart')?.open ?? false;
     const others = off.filter((name) => !taken.has(name));
-    redraw(list,
-      shown.length
-        ? h('section', { class: 'card shop-groups' }, byGroup(shown, shop).map((group) => h('div', {}, h('h3', {}, group.name), h('ul', { class: 'shop-list' }, group.lines.map(row)))))
-        : h('p', {}, 'אין כרגע מה לקנות.'),
+    drawLines(shown);
+    card.hidden = !shown.length;
+    nothing.hidden = shown.length > 0;
+    nothing.textContent = inCart.length ? 'קנית הכול ✓' : 'אין כרגע מה לקנות.';
+    redraw(rest,
+      inCart.length > 0 && h('details', { class: 'card cart', open: isCartOpen }, h('summary', {}, `סימנתי עכשיו (${inCart.length})`), h('ul', { class: 'shop-list' }, inCart.map(row))),
       others.length > 0 && h('details', { class: 'card off-list', open: isOpen }, h('summary', {}, `החלטתי לא לקנות (${others.length})`),
         h('ul', { class: 'shop-list' }, others.map((name) => h('li', { class: 'taken' }, h('span', { class: 'grow' }, name), offButtons(name))))),
       h('details', { class: 'card' }, h('summary', {}, 'איך הרשימה נבנית'),
-        h('p', { class: 'small' }, 'מה שהתפריט צריך לשבעת הימים הקרובים, פחות מה שנשאר בבית, ומה שהוספת. כל יום נכנס לרשימה יום חדש. מה שסומן נכנס למלאי, ומה שבישלת או אכלת יורד ממנו. ✕ מוריד מוצר מהרשימה בלי לקנות, והוא לא חוזר עד שמחזירים אותו.'),
+        h('p', { class: 'small' }, 'מה שהתפריט צריך לשבעת הימים הקרובים, פחות מה שנשאר בבית, ומה שהוספת. כל יום נכנס לרשימה יום חדש. מה שסומן יורד מהרשימה ועובר למקרר או למזווה, ומה שבישלת או אכלת יורד ממנו. ✕ מוריד מוצר מהרשימה בלי לקנות, והוא לא חוזר עד שמחזירים אותו.'),
         home.length > 0 && h('p', { class: 'small' }, `לא ברשימה, כי יש בבית: ${home.sort((a, b) => a.localeCompare(b, 'he')).join(', ')}`)));
   };
   const homeButton = h('button', { type: 'button', class: 'btn second', onClick: () => openHomeList(shop, change) }, 'מה יש בבית?');
   const photoButton = h('button', { type: 'button', class: 'btn second', onClick: () => openPurchase({
     shop, listNames: () => shoppingList(menus, state.meals, shop, state.profile.kitchen, stockNow(ready)).lines.map(({ name }) => name),
-    leftOf: (name) => { const row = atHome(name); return row ? row.left : 0; }, change, onSaved: () => { bought.clear(); draw(); spending.reload(); },
+    leftOf: (name) => { const row = atHome(name); return row ? row.left : 0; }, change, onSaved: () => { bought.clear(); gone.clear(); draw(); spending.reload(); },
   }) }, icon('camera'), 'צילום קנייה');
   const spending = spendingRow();
   redraw(body, form, found, h('div', { class: 'two' }, homeButton, photoButton), list, spending.view);

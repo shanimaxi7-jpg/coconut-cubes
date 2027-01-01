@@ -114,15 +114,17 @@ export const checkbox = (label, checked, onChange, props = {}) =>
   h('input', { type: 'checkbox', class: 'check', 'aria-label': label, checked, onChange, ...props });
 
 let toastTimer;
-export function toast(message, isError = false) {
+// action: { text, run }, a button in the message, such as undo
+export function toast(message, isError = false, action = null) {
   const el = document.getElementById('toast');
-  el.textContent = message;
-  el.className = isError ? 'toast error' : 'toast';
+  const button = action && h('button', { type: 'button', onClick: () => { el.hidePopover(); action.run(); } }, action.text);
+  el.replaceChildren(...(button ? [h('span', {}, message), button] : [message]));
+  el.className = `toast${isError ? ' error' : ''}${button ? ' with-action' : ''}`;
   // Showing it again puts it above an open panel
   if (el.matches(':popover-open')) el.hidePopover();
   el.showPopover();
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => el.hidePopover(), isError ? 7000 : 3000);
+  toastTimer = setTimeout(() => el.hidePopover(), isError ? 7000 : action ? 5000 : 3000);
 }
 
 export const saveFailed = (what = 'השינוי') =>

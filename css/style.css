@@ -264,6 +264,8 @@ summary { min-height: 28px; cursor: pointer; font-size: 15px; font-weight: 600; 
 .nav :focus-visible { outline-offset: -5px; border-radius: 18px; }
 .toast { position: fixed; inset: auto 16px calc(max(var(--nav), var(--keyboard, 0px)) + 12px); width: auto; max-width: 420px; margin: 0 auto; border: 0; padding: 12px 18px; border-radius: 22px; background: #1F4B4D; box-shadow: 0 6px 24px rgb(20 50 60 / 30%); color: #fff; text-align: center; }
 .toast.error { background: var(--red); }
+.toast.with-action:popover-open { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 4px 18px; padding-inline-end: 6px; text-align: start; }
+.toast button { flex: none; min-height: 44px; padding: 0 14px; border: 0; border-radius: 18px; background: rgb(255 255 255 / 16%); color: #fff; font: inherit; font-weight: 700; }
 @media (prefers-reduced-motion: no-preference) {
   .sheet[open] { animation: rise .22s ease-out; }
   @keyframes rise { from { transform: translateY(24px); opacity: 0; } }
