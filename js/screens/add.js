@@ -1,5 +1,5 @@
 // The button in the middle of the bar: adds food or a drink to today, from every screen
-import { DAY_NAMES, EXTRA, NIGHT, SLOTS, addCup, addDays, cupsOf, isLateNight, timeText, today, weekday } from '../calc.js';
+import { DAY_NAMES, EXTRA, NIGHT, SLOTS, addCup, addDays, cupsNumber, cupsOf, isLateNight, timeText, today, weekday } from '../calc.js';
 import { getDay, state, updateDay } from '../data.js';
 import { nextSlot } from '../day-plan.js';
 import { drinkPicture } from '../food-pictures.js';
@@ -31,21 +31,27 @@ export async function openAdd(onSaved, chosen = {}) {
     if (file) go(() => openLog({ date, slot: slot.id, file, onSaved }));
   } });
 
+  let part = 1;
+  const sizes = h('div', { class: 'pills', role: 'group', 'aria-label': 'כמה בכוס' });
+  const drawSizes = () => redraw(sizes, [[1, 'כוס'], [0.5, 'חצי כוס']].map(([size, text]) =>
+    h('button', { type: 'button', class: 'pill', 'aria-pressed': String(size === part), onClick: () => { part = size; drawSizes(); } }, text)));
+  drawSizes();
   const drinks = h('div', { class: 'drink-tiles' });
   const drawDrinks = (foodLog) => redraw(drinks, state.profile.drinks.map((drink) => {
     const count = cupsOf(foodLog, drink.id);
     const image = drinkPicture(drink.name);
-    const button = h('button', { type: 'button', class: 'tile', 'aria-label': `להוסיף כוס: ${drink.name}`, onClick: () => busy(button, async () => {
+    const button = h('button', { type: 'button', class: 'tile', 'aria-label': `להוסיף: ${drink.name}`, onClick: () => busy(button, async () => {
+      const size = part;
       try {
-        const saved = await updateDay(date, (next) => { next.food_log = addCup(next.food_log, drink); });
-        toast(`${drink.name}: נוספה כוס ✓`);
+        const saved = await updateDay(date, (next) => { next.food_log = addCup(next.food_log, drink, size); });
+        toast(`${drink.name}: נוספה ${size === 1 ? 'כוס' : 'חצי כוס'} ✓`);
         drawDrinks(saved.food_log);
         onSaved();
       } catch (error) {
         console.error(error);
         saveFailed('הכוס');
       }
-    }) }, image ? h('img', { src: image, alt: '' }) : icon('glass'), drink.name, count > 0 && h('small', {}, `היום: ${count}`));
+    }) }, image ? h('img', { src: image, alt: '' }) : icon('glass'), drink.name, count > 0 && h('small', {}, `היום: ${cupsNumber(count)}`));
     return button;
   }));
   drawDays();
@@ -59,5 +65,5 @@ export async function openAdd(onSaved, chosen = {}) {
       tile('fridge', 'מהמקרר', () => go(() => openPortions(date, slot, onSaved))),
       tile('sweet', 'בא לי מתוק', () => go(() => openSweet(date, onSaved)))),
     picker,
-    state.profile.drinks.length > 0 && [h('h3', {}, 'שתייה'), drinks]));
+    state.profile.drinks.length > 0 && [h('div', { class: 'title-line' }, h('h3', { class: 'grow' }, 'שתייה'), sizes), drinks]));
 }

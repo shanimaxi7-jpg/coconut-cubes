@@ -92,15 +92,22 @@ export const hasFood = (foodLog) => foodLog.some((entry) => !entry.free_meal && 
 // ---- Cups: one entry for each drink, with the numbers of every cup ----
 
 const cupEntry = (foodLog, drinkId) => foodLog.find((entry) => entry.cups && entry.drink === drinkId);
-export const cupsOf = (foodLog, drinkId) => cupEntry(foodLog, drinkId)?.cups.length ?? 0;
+// A cup that was half a cup has part: 0.5, and its numbers are already of the half
+export const countCups = (cups) => cups.reduce((sum, { part = 1 }) => sum + part, 0);
+export const cupsOf = (foodLog, drinkId) => countCups(cupEntry(foodLog, drinkId)?.cups ?? []);
+// Kept left to right, so 1½ is not turned around inside Hebrew
+export const cupsNumber = (count) => (count % 1 ? `\u2066${Math.floor(count) || ''}½\u2069` : String(count));
+export const cupsText = (count) => ({ 0.5: 'חצי כוס', 1: 'כוס אחת', 1.5: 'כוס וחצי' }[count] ?? `${count} כוסות`);
 
+const roundItem = ({ calories, protein }) => ({ calories: Math.round(calories), protein: Math.round(protein) });
 const withCups = (entry, cups) => ({
   ...entry, cups,
-  items: [{ name: entry.items[0].name, amount: cups.length === 1 ? 'כוס אחת' : `${cups.length} כוסות`, ...sumItems(cups) }],
+  items: [{ name: entry.items[0].name, amount: cupsText(countCups(cups)), ...roundItem(sumItems(cups)) }],
 });
 
-export function addCup(foodLog, { id, name, calories, protein }) {
-  const cup = { calories, protein };
+// part: 1, or 0.5 for half a cup
+export function addCup(foodLog, { id, name, calories, protein }, part = 1) {
+  const cup = part === 1 ? { calories, protein } : { calories: calories * part, protein: protein * part, part };
   const entry = cupEntry(foodLog, id);
   const time = new Date().toISOString();
   if (entry) return foodLog.map((other) => (other === entry ? { ...withCups(entry, [...entry.cups, cup]), time } : other));

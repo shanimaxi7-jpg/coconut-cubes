@@ -3,7 +3,7 @@
 // screens. No page code here.
 // A row: { id, kind, date, ... }, read and checked in api/_answer.js.
 // context: { shop, meals, history, stock, drinks, workoutPlan, exercises, performed }.
-import { DRINK, activitiesOn, addCup, addEntry, plannedMinutes, slotName, sumItems, timeOn } from './calc.js';
+import { DRINK, activitiesOn, addCup, addEntry, cupsText, plannedMinutes, slotName, sumItems, timeOn } from './calc.js';
 import { boxText, clearMatch, fridgeMatches, hasBox, linkClear, moveBoxes } from './from-fridge.js';
 import { buyAgain, dontBuy, groceryName, placeOf, setPlace, setToBuy } from './groceries.js';
 import { keepOfBox, kindOf, setMark } from './keeping.js';
@@ -85,7 +85,7 @@ export function describeRow(row, day, kitchen, context) {
     case 'drank': {
       const drink = drinkNamed(drinks, name);
       if (!drink) return { title: `שתייה: ${name}`, note: 'המשקה לא ברשימה שלך, אז הוא לא יירשם.', isLost: true };
-      return { title: `שתייה: ${drink.name}, ${count(row.count, 'כוס אחת', 'כוסות')}`, note: `${drink.calories * row.count} קלוריות` };
+      return { title: `שתייה: ${drink.name}, ${cupsText(row.count)}`, note: `${Math.round(drink.calories * row.count)} קלוריות` };
     }
     case 'bought': {
       const product = nameAtHome(shop, row);
@@ -163,7 +163,7 @@ export function applyToDay(day, row, context, { items = row.items, now = new Dat
     day.food_log = addEntry(day.food_log, { id: row.id, slot: row.slot, items, source: 'text', place: row.out ? 'out' : 'home', estimated: true, photo_path: null, time });
   } else if (kind === 'drank') {
     const drink = drinkNamed(context.drinks, row.name);
-    for (let cup = 0; drink && cup < row.count; cup += 1) day.food_log = addCup(day.food_log, drink);
+    for (let left = drink ? row.count : 0; left > 0; left -= 1) day.food_log = addCup(day.food_log, drink, left < 1 ? 0.5 : 1);
   } else if (kind === 'weighed') {
     day.weight = row.weight;
   } else if (kind === 'sick') {

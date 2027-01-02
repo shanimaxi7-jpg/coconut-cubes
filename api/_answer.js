@@ -137,6 +137,8 @@ function readUpdate(update, now, exercises) {
   if (NEEDS_NAME.includes(kind) && !name) return null;
   const base = { kind, date };
   const whole = (value, max) => (amount(value, max) === null ? null : Math.max(1, Math.round(value)));
+  // In halves, and a cup when it was not said how many
+  const cups = (value) => Math.max(0.5, Math.round((amount(value, 20) ?? 1) * 2) / 2);
 
   switch (kind) {
     case 'ate': {
@@ -147,7 +149,7 @@ function readUpdate(update, now, exercises) {
         return null;
       }
     }
-    case 'drank': return { ...base, name, count: Math.min(whole(update.count, 20) ?? 1, 20) };
+    case 'drank': return { ...base, name, count: cups(update.count) };
     case 'bought': return { ...base, name, product: PRODUCT_NAMES.has(update.product) ? update.product : null, count: amount(update.count, 200), grams: amount(update.grams, 50000) };
     case 'cooked': return { ...base, name, portions: whole(update.portions, 40), recipe: words(update.recipe, 450) };
     case 'other_workout': return { ...base, name, minutes: whole(update.minutes, 600), instead: ['all', 'extra'].includes(update.instead) ? update.instead : null };
