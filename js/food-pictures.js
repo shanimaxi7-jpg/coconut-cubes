@@ -13,7 +13,7 @@ const PRODUCTS = {
   milk: ['חלב', 'משקה סויה', 'משקה אורז', 'חלב סויה'], 'almond-milk': ['משקה שקדים', 'חלב שקדים'],
   'raw-chicken': ['חזה עוף', 'עוף', 'פרגית', 'פרגיות'], 'raw-ground': ['בקר טחון', 'הודו טחון', 'בשר טחון', 'עוף טחון'], 'raw-fish': ['דג'], salmon: ['סלמון'],
   bread: ['לחם'], pita: ['פיתה', 'פיתות'], tortillas: ['טורטייה', 'טורטיה', 'טורטיות'], crackers: ['קרקר', 'קרקרים'], 'rice-cakes': ['פריכיות', 'פריכית'],
-  rice: ['אורז'], oats: ['שיבולת שועל'], 'orange-lentils': ['עדשים כתומות'], chickpeas: ['גרגירי חומוס', 'גרגרי חומוס'], pasta: ['פסטה'], spaghetti: ['ספגטי'],
+  rice: ['אורז'], oats: ['שיבולת שועל'], 'orange-lentils': ['עדשים כתומות'], chickpeas: ['חומוס משומר', 'גרגירי חומוס', 'גרגרי חומוס'], pasta: ['פסטה'], spaghetti: ['ספגטי'],
   quinoa: ['קינואה'], couscous: ['קוסקוס'], 'white-beans': ['שעועית לבנה'], tuna: ['טונה'], corn: ['תירס'], peas: ['אפונה'], 'red-beans': ['שעועית אדומה'], 'canned-tomatoes': ['עגבניות מרוסקות'], olives: ['זיתים'],
   mustard: ['חרדל'], 'date-syrup': ['סילאן'], salt: ['מלח'], spirulina: ['ספירולינה'], cocoa: ['קקאו'], 'dark-chocolate': ['שוקולד', 'שוקולד מריר'], mayonnaise: ['מיונז'],
   teriyaki: ['רוטב טריאקי', 'טריאקי'], 'chili-sauce': ['רוטב צ׳ילי', "רוטב צ'ילי", 'צ׳ילי מתוק', "צ'ילי מתוק"], 'soup-powder': ['אבקת מרק'], pickles: ['מלפפון חמוץ', 'מלפפונים חמוצים'],
@@ -47,8 +47,12 @@ const DRINKS = [['cappuccino', /קפה|קפוצ|לאטה/], ['coconut-water', /�
 
 const file = (name) => `images/food/${name}.webp`;
 
+// How much or what it came in, before the food itself: 2 onions, a bag of carrots
+const PACKAGE = /^((\d+|שקית|שקיות|קופסת|קופסאת|קופסה|קופסאות|חבילת|חבילות|צנצנת|בקבוק) +(של +)?)+/;
+
 // In the cupboard: null when nothing fits
-export function groceryPicture(name) {
+export function groceryPicture(fullName) {
+  const name = fullName.replace(PACKAGE, '');
   const starts = (start) => name === start || name.startsWith(`${start} `);
   if (NO_PICTURE.some(starts)) return null;
   let best = null;
