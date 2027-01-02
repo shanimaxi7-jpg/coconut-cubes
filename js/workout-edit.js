@@ -42,7 +42,9 @@ export function removeOther(day, id) {
   const other = workout.others.find((item) => item.id === id);
   workout.others = workout.others.filter((item) => item !== other);
   if (other.extra && !workout.extra) workout.extra = other.extra;
-  if (workout.type === 'other' && !workout.others.length && !workout.exercises.length) backToPlan(day);
+  if (workout.type !== 'other' || workout.others.length || workout.exercises.length) return;
+  if (workout.replaced) backToPlan(day);
+  else day.workout = { ...EMPTY, type: 'rest', title: 'מנוחה' };
 }
 
 export function backToPlan(day) {

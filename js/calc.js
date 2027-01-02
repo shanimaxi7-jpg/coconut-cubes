@@ -275,10 +275,10 @@ const SIMILAR_CALORIES = 50;
 export const matchesFilters = (meal, filters) => filters.every((filter) => meal.tags.includes(filter));
 
 // Other meals of the same type, up to 50 calories apart. Meals that are not in the week come first.
-export function findReplacements(meals, current, slot, filters, weekIds) {
+export function findReplacements(meals, current, slot, filters, weekIds, range = SIMILAR_CALORIES) {
   const inWeek = (meal) => Number(weekIds.includes(meal.id));
   return meals.filter((meal) => meal.meal_type === slot && meal.id !== current.id && !boxesOfMeal(meal).length
-    && Math.abs(meal.calories - current.calories) <= SIMILAR_CALORIES && matchesFilters(meal, filters))
+    && Math.abs(meal.calories - current.calories) <= range && matchesFilters(meal, filters))
     .sort((a, b) => inWeek(a) - inWeek(b) || a.name.localeCompare(b.name, 'he'));
 }
 
@@ -330,6 +330,7 @@ export function workoutOfPlan(workoutPlan, plan) {
     }),
     walk: plan.walk ? { planned: plan.walk.minutes ?? null, minutes: plan.walk.minutes ?? null, speed: null, incline: plan.walk.incline ?? null, calories: null, done: false } : null,
     yoga: plan.yoga ? { done: false } : null,
+    ...(plan.others && { others: plan.others.map((other) => ({ ...other, done: false })) }),
   };
 }
 

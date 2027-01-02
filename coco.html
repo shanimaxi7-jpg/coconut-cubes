@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<!-- The same as index.html, for the second account. A change there is needed here too. -->
+<html lang="he" dir="rtl" data-account="coco">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://gnaxchyykudlgqgndyne.supabase.co https://coconut-cubes.vercel.app; img-src 'self' blob: data: https://gnaxchyykudlgqgndyne.supabase.co; object-src 'none'; base-uri 'none'; form-action 'self'">
+  <meta name="robots" content="noindex">
+  <meta name="theme-color" content="#5FB3E6">
+  <title>קוקוס וקוביות</title>
+  <link rel="icon" href="images/icon-192.png">
+  <link rel="apple-touch-icon" href="images/icon-180.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="קוקוס וקוביות">
+  <link rel="apple-touch-startup-image" href="images/launch-1179x2556.png" media="(device-width: 393px) and (device-height: 852px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
+  <link rel="manifest" href="coco.webmanifest">
+  <link rel="preload" as="image" href="images/beach.webp">
+  <link rel="preload" as="image" href="images/tick-flower.svg">
+  <link rel="stylesheet" href="css/style.css?v=7">
+</head>
+<body>
+  <div id="splash" class="splash"><img src="images/logo-large.webp" alt="" width="720" height="720"><p>קוקוס וקוביות</p></div>
+  <main id="screen" class="page" tabindex="-1"><p class="center">טוען...</p></main>
+  <a id="chat-link" class="chat-link" href="#chat" aria-label="צ׳אט" hidden></a>
+  <nav id="nav" class="nav" aria-label="ניווט ראשי" hidden></nav>
+  <div id="toast" class="toast" role="status" popover="manual"></div>
+  <script src="js/vendor/supabase-2.121.0.js"></script>
+  <script type="module" src="js/start.js"></script>
+</body>
+</html>

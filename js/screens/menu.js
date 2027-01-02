@@ -9,6 +9,7 @@ import { nutrition, recipe } from '../meal-view.js';
 import { busy, field, h, icon, iconButton, openFrom, openLive, openSheet, redraw, row, saveFailed, screenHead, toast } from '../ui.js';
 import { foodTabs } from './food-tabs.js';
 import { openDay } from './history.js';
+import { openMealBank } from './meal-bank.js';
 import { openSuggestions } from './suggest.js';
 import { keepDraft } from '../update.js';
 
@@ -69,7 +70,8 @@ export async function renderMenu() {
         if (day.date < now) openDay(day.date);
         else openComing(day.date);
       }))),
-      h('button', { type: 'button', class: 'btn second', onClick: () => openHome(draw) }, 'מה אפשר להכין ממה שיש בבית?'));
+      h('button', { type: 'button', class: 'btn second', onClick: () => openHome(draw) }, 'מה אפשר להכין ממה שיש בבית?'),
+      h('button', { type: 'button', class: 'btn second', onClick: () => openMealBank(draw) }, 'הארוחות והתפריט שלי'));
     await refresh();
   };
 
@@ -172,11 +174,14 @@ export function swapButton(date, slot, meal, chosenFilters, draw, ideas = null, 
     try {
       const week = Array.from({ length: 7 }, (_, index) => addDays(weekStart(date), index));
       const menus = await Promise.all(week.map((other) => getDay(other)));
-      const options = findReplacements(state.meals, meal, slot.id, chosenFilters, menus.map(({ menu }) => menu[slot.id]?.id)).filter(suits);
-      const lacks = date === today() ? await lacksToday(options, slot.id) : null;
-      if (lacks) options.sort((a, b) => Boolean(lacks.get(a.id).length) - Boolean(lacks.get(b.id).length));
-      if (options.length || ideas) chooseMeal(date, slot, options, draw, ideas, lacks);
-      else toast(chosenFilters.length ? 'אין ארוחה דומה שמתאימה למסננים. אפשר לבטל מסנן ולנסות שוב.' : 'אין כרגע ארוחה אחרת עם קלוריות דומות.', true);
+      const find = (range) => findReplacements(state.meals, meal, slot.id, chosenFilters, menus.map(({ menu }) => menu[slot.id]?.id), range).filter(suits);
+      const all = find(Infinity);
+      const similar = find();
+      const options = similar.length ? similar : all;
+      const lacks = date === today() ? await lacksToday(all, slot.id) : null;
+      if (lacks) for (const list of [options, all]) list.sort((a, b) => Boolean(lacks.get(a.id).length) - Boolean(lacks.get(b.id).length));
+      if (options.length || ideas) chooseMeal(date, slot, options, draw, ideas, lacks, all);
+      else toast(chosenFilters.length ? 'אין ארוחה דומה שמתאימה למסננים. אפשר לבטל מסנן ולנסות שוב.' : 'אין כרגע ארוחה אחרת. אפשר להוסיף ב"הארוחות והתפריט שלי".', true);
     } catch (error) {
       console.error(error);
       toast('לא הצלחתי לטעון את הארוחות. בדקי את החיבור לאינטרנט ונסי שוב.', true);
@@ -194,7 +199,8 @@ async function lacksToday(options, slot) {
 const lacksText = (names) => (names.length ? `חסר בבית: ${names.join(', ')}` : 'הכול בבית');
 
 // lacks: from lacksToday, or null for another day
-function chooseMeal(date, slot, options, draw, ideas, lacks = null) {
+// all: also meals with other calories, offered at the end of the list
+function chooseMeal(date, slot, options, draw, ideas, lacks = null, all = options) {
   const choose = async (meal) => {
     try {
       await setMeal(date, slot.id, meal);
@@ -206,12 +212,13 @@ function chooseMeal(date, slot, options, draw, ideas, lacks = null) {
     }
     await draw();
   };
-  const more = ideas && h('button', { type: 'button', class: 'btn second', onClick: () => { dialog.close(); openFrom(() => chooseMeal(date, slot, options, draw, ideas, lacks), () => openSuggestions(ideas)); } }, 'רעיונות נוספים, גם ממה שיש בבית');
+  const more = ideas && h('button', { type: 'button', class: 'btn second', onClick: () => { dialog.close(); openFrom(() => chooseMeal(date, slot, options, draw, ideas, lacks, all), () => openSuggestions(ideas)); } }, 'רעיונות נוספים, גם ממה שיש בבית');
+  const everything = all.length > options.length && h('button', { type: 'button', class: 'btn text', onClick: () => { dialog.close(); openFrom(() => chooseMeal(date, slot, options, draw, ideas, lacks, all), () => chooseMeal(date, slot, all, draw, null, lacks)); } }, 'כל הארוחות, גם בקלוריות אחרות');
   const dialog = openSheet(`מה במקום? (${slot.name})`, h('div', { class: 'stack' }, more, h('ul', { class: 'rows' }, options.map((meal) => {
     const button = h('button', { type: 'button', class: 'meal-name', onClick: () => busy(button, () => choose(meal)) },
       h('span', { class: 'strong' }, meal.name), h('small', {}, nutrition(meal)), lacks && h('small', {}, lacksText(lacks.get(meal.id))));
     return h('li', {}, button);
-  }))));
+  })), everything));
 }
 
 // meal: the id of a meal of the bank, or a whole meal that is not in it

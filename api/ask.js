@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { addDays, today, menuForDate, workoutForDate } from '../js/calc.js';
 import { hasDairy, readChat, readEstimate, readPurchase, readSuggestion, readSweet, readTranscript } from './_answer.js';
 import { caloriesForMeal, caloriesLeft, describeDay, describeExercises, describeKitchen, describeRules } from './_context.js';
-import { CALORIES_RETRY, DAIRY_RETRY, FINAL_ANSWER_RULE, NO_QUESTION_RULE, PROMPTS, SCHEMAS } from './_prompt.js';
+import { CALORIES_RETRY, DAIRY_RETRY, FINAL_ANSWER_RULE, NO_QUESTION_RULE, SCHEMAS, promptFor } from './_prompt.js';
 
 const SUPABASE_URL = 'https://gnaxchyykudlgqgndyne.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_tBzzuOf0NTILpjjMRwPqaw_UJ-fCgLh';
@@ -64,12 +64,14 @@ export default async function handler(req, res) {
 async function answer(req) {
   const token = /^Bearer (\S+)$/.exec(req.headers.authorization ?? '')?.[1];
   const userId = token && await signedInUser(token);
-  if (!userId || userId !== process.env.OWNER_USER_ID) throw new UserError(401, 'צריך להיכנס מחדש לאפליקציה.');
+  if (!userId) throw new UserError(401, 'צריך להיכנס מחדש לאפליקציה.');
+  const cap = capOf(userId);
+  if (cap === null) throw new UserError(403, 'ה-AI לא פתוח בחשבון הזה. אפשר להזין ידנית.');
 
   const input = readInput(req.body, userId);
   const [profile] = await readRows('/profile?select=*', token);
   if (!profile) throw new Error('No profile');
-  const model = createModel(input.action, profile, token, userId);
+  const model = createModel(input.action, profile, token, userId, cap);
 
   switch (input.action) {
     case 'transcribe': return readTranscript(await model('תמלל/י את ההקלטה.', await readFile(input.filePath, token)));
@@ -79,6 +81,14 @@ async function answer(req) {
     case 'chat': return chat(model, input, await readDay(profile, token), token);
     default: return estimate(model, input, token);
   }
+}
+
+// Two accounts use the function, and each has its own monthly cap. Nobody else gets in.
+function capOf(userId) {
+  const { OWNER_USER_ID: owner, MEMBER_USER_ID: member, AI_MONTHLY_CAP_ILS: ownerCap, MEMBER_MONTHLY_CAP_ILS: memberCap } = process.env;
+  if (owner && userId === owner) return Number(ownerCap);
+  if (member && userId === member) return Number(memberCap);
+  return null;
 }
 
 // ---- The actions ----
@@ -101,9 +111,10 @@ async function suggestMeal(model, { text, slot, date, quick }, data) {
     describeRules(data.profile),
   ].filter(Boolean).join('\n');
   let result = readSuggestion(await model(request));
-  if (result.dairy) result = readSuggestion(await model(request, null, DAIRY_RETRY));
-  if (result.dairy) throw new Error('Dairy in the suggestion, twice');
-  const note = result.note || (text.split(/[,\n]/).some(hasDairy) ? 'התעלמתי ממוצרי החלב שברשימה.' : '');
+  const avoids = !data.profile.eats_dairy;
+  if (avoids && result.dairy) result = readSuggestion(await model(request, null, DAIRY_RETRY));
+  if (avoids && result.dairy) throw new Error('Dairy in the suggestion, twice');
+  const note = result.note || (avoids && text.split(/[,\n]/).some(hasDairy) ? 'התעלמתי ממוצרי החלב שברשימה.' : '');
   return { estimated: true, meal: result.meal, note };
 }
 
@@ -112,9 +123,10 @@ async function suggestSweet(model, data) {
   const left = caloriesLeft(data);
   if (left < 50) return { fallback: true };
   const request = [`נשארו היום ${left} קלוריות.`, describeRules(data.profile)].filter(Boolean).join('\n');
-  const fits = (result) => !result.dairy && result.item.calories <= left;
+  const isBad = (result) => result.dairy && !data.profile.eats_dairy;
+  const fits = (result) => !isBad(result) && result.item.calories <= left;
   let result = readSweet(await model(request));
-  if (!fits(result)) result = readSweet(await model(request, null, result.dairy ? DAIRY_RETRY : CALORIES_RETRY));
+  if (!fits(result)) result = readSweet(await model(request, null, isBad(result) ? DAIRY_RETRY : CALORIES_RETRY));
   return fits(result) ? { estimated: true, item: result.item } : { fallback: true };
 }
 
@@ -130,8 +142,9 @@ async function chat(model, { text, filePath }, data, token) {
   ].filter(Boolean).join('\n\n');
   const file = filePath && await readFile(filePath, token);
   let result = readChat(await model(request, file), data.now, EXERCISES);
-  if (result.dairy) result = readChat(await model(request, file, DAIRY_RETRY), data.now, EXERCISES);
-  if (result.dairy) throw new Error('Dairy in the proposed change, twice');
+  const avoids = !data.profile.eats_dairy;
+  if (avoids && result.dairy) result = readChat(await model(request, file, DAIRY_RETRY), data.now, EXERCISES);
+  if (avoids && result.dairy) throw new Error('Dairy in the proposed change, twice');
   return { text: result.text, changes: result.changes };
 }
 
@@ -215,14 +228,13 @@ async function readFile(path, token) {
 // ---- Gemini, with the monthly cap ----
 
 // Returns a function that asks the model once. Every call is checked against the cap and added to it.
-function createModel(action, profile, token, userId) {
+function createModel(action, profile, token, userId, cap) {
   const month = today().slice(0, 7);
   let spent = profile.ai_usage.month === month ? Number(profile.ai_usage.cost_ils) || 0 : 0;
 
   return async (request, file = null, extraRule = '') => {
-    const cap = Number(process.env.AI_MONTHLY_CAP_ILS);
     if (!(spent + CALL_RESERVE_ILS <= cap)) throw new UserError(429, 'הגעת לתקרת התשלום החודשית ל-AI. אפשר להזין ידנית.');
-    const response = await askGemini(action, request, file, extraRule);
+    const response = await askGemini(action, promptFor(action, profile) + extraRule, request, file);
     spent += callCost(action, response.usageMetadata);
     await saveUsage({ month, cost_ils: Number(spent.toFixed(5)) }, token, userId);
     const text = (response.candidates?.[0]?.content?.parts ?? []).filter((part) => !part.thought).map((part) => part.text ?? '').join('');
@@ -239,14 +251,14 @@ async function saveUsage(usage, token, userId) {
   if (!response.ok) throw new Error(`Saving usage failed: ${response.status}`);
 }
 
-async function askGemini(action, request, file, extraRule) {
+async function askGemini(action, rules, request, file) {
   const parts = [{ text: request }];
   if (file) parts.unshift(...[file].flat().map((inlineData) => ({ inlineData })));
   const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${ACTIONS[action].id}:generateContent`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'x-goog-api-key': process.env.GEMINI_API_KEY },
     body: JSON.stringify({
-      systemInstruction: { parts: [{ text: PROMPTS[action] + extraRule }] },
+      systemInstruction: { parts: [{ text: rules }] },
       contents: [{ role: 'user', parts }],
       generationConfig: {
         responseMimeType: 'application/json',

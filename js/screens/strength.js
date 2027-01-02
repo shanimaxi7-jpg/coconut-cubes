@@ -2,6 +2,7 @@
 import { shortDate, today } from '../calc.js';
 import { performances } from '../coach.js';
 import { chart } from '../chart.js';
+import { exerciseThumb } from '../exercise-photo.js';
 import { state, updateDay } from '../data.js';
 import { h, icon, openFrom, openSheet, row, saveFailed } from '../ui.js';
 import { adviceFor, exerciseInfo, exerciseNumbers, openExercise } from './exercise.js';
@@ -36,7 +37,7 @@ export function strengthCards(draw) {
   const openMissed = () => {
     const dialog = openSheet('חסר משקל', h('div', { class: 'stack' }, h('p', { class: 'small' }, 'סימנת את התרגילים האלה בלי משקל. לחיצה פותחת, ואפשר להשלים.'),
       h('div', { class: 'lines' }, missed.map(({ info, exercise }) => row({
-        lead: picture(info), name: info.name, note: `${shortDate(exercise.date)} · ${exerciseNumbers(exercise)}`,
+        lead: exerciseThumb(exercise.exercise_id), name: info.name, note: `${shortDate(exercise.date)} · ${exerciseNumbers(exercise)}`,
         label: `השלמת משקל: ${info.name}, ${shortDate(exercise.date)}`, onClick: () => { dialog.close(); openFrom(openMissed, () => edit(exercise)); },
       }, h('span', { class: 'tag', 'aria-hidden': 'true' }, '+ משקל'))))));
   };
@@ -49,8 +50,6 @@ export function strengthCards(draw) {
     shown.length > 0 && h('section', { class: 'card lines' }, shown.map((item) => exerciseLine(item, edit))),
   ].filter(Boolean);
 }
-
-const picture = (info) => info.image && h('img', { src: info.image, alt: '', loading: 'lazy' });
 
 // One row for each exercise. The graph, and every time it was done, open in a panel.
 function exerciseLine({ exercise, info, done }, edit) {
@@ -67,5 +66,5 @@ function exerciseLine({ exercise, info, done }, edit) {
       h('ul', { class: 'rows' }, done.map((item) => h('li', {},
         h('button', { type: 'button', class: 'meal-name', 'aria-label': `תיקון: ${info.name}, ${shortDate(item.date)}`, onClick: () => { dialog.close(); openFrom(open, () => edit(item)); } }, `${shortDate(item.date)}: ${exerciseNumbers(item)}`))))));
   };
-  return row({ lead: picture(info), name: info.name, note: next, onClick: open }, h('strong', {}, `${value(list[0])} ${unit}`), icon('chevron'));
+  return row({ lead: exerciseThumb(exercise.exercise_id), name: info.name, note: next, onClick: open }, h('strong', {}, `${value(list[0])} ${unit}`), icon('chevron'));
 }

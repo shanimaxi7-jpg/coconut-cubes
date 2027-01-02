@@ -1,0 +1,16 @@
+{
+  "lower": { "title": "פלג גוף תחתון ובטן", "exercises": [
+    { "exercise_id": "leg-extension", "sets": 3, "reps": 12 },
+    { "exercise_id": "leg-curl", "sets": 3, "reps": 12 },
+    { "exercise_id": "hip-thrust", "sets": 3, "reps": 12 },
+    { "exercise_id": "hip-abduction", "sets": 2, "reps": 15 },
+    { "exercise_id": "cable-crunch", "sets": 3, "reps": 12 }
+  ] },
+  "upper": { "title": "פלג גוף עליון", "exercises": [
+    { "exercise_id": "chest-press", "sets": 3, "reps": 12 },
+    { "exercise_id": "lat-pulldown", "sets": 3, "reps": 12 },
+    { "exercise_id": "row", "sets": 3, "reps": 12 },
+    { "exercise_id": "shoulder-press", "sets": 2, "reps": 12 },
+    { "exercise_id": "triceps-pushdown", "sets": 2, "reps": 12 }
+  ] }
+}
