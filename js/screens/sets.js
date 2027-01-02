@@ -1,9 +1,10 @@
 // Ticking the sets of an exercise, with a rest between them. It is a help during the workout and never has to be used.
+import { storeName } from '../account.js';
 import { h, redraw } from '../ui.js';
 
 export const REST = 90;
 const ADD = 15;
-const STORE = 'sets';
+const STORE = storeName('sets');
 
 // What was ticked stays when the panel closes, or when the phone closes the app during the rest
 function load(key) {

@@ -5,7 +5,11 @@ import { endingGroceries } from './keeping.js';
 import { isOldKitchen, stockAt, upgradeKitchen } from './stock.js';
 import { returnPortion, takePortion } from './kitchen.js';
 import { hold } from './update.js';
-import { SLOTS, addDays, addEntry, coffeeReserve, didSomething, goalReachedOn, isCookedAlready, isReplaced, menuForDate, planWeeks, today, weekStart, weekday, workoutForDate, workoutOfPlan } from './calc.js';
+import { SLOTS, addDays, addEntry, coffeeReserve, didSomething, goalReachedOn, isAutomatic, isCookedAlready, isReplaced, menuForDate, planDays, planWeeks, today, weekStart, weekday, workoutForDate, workoutOfPlan } from './calc.js';
+
+// Meals that came with the app and do not suit what she eats are left out. Meals that she added always stay.
+const suits = ({ diet }, { source, tags }) => source !== 'seed' || !diet
+  || (diet === 'vegetarian' ? tags.includes('צמחוני') : !tags.includes('בשרי'));
 
 export const state = { userId: null, profile: null, meals: [], history: [], exercises: {}, loaded: false };
 
@@ -32,7 +36,7 @@ export async function loadAll(userId) {
     loadHistory(),
     fetch('data/exercises.json').then((response) => response.json()),
   ]);
-  Object.assign(state, { profile, meals, history, exercises, loaded: true });
+  Object.assign(state, { profile, meals: profile ? meals.filter((meal) => suits(profile, meal)) : meals, history, exercises, loaded: true });
 }
 
 // Weights, workouts and food of past days, newest first
@@ -323,6 +327,99 @@ export async function changePlannedExercises(title, date, mutate) {
       workout.exercises = [...list, ...before.filter((item) => item.moved_from && !list.includes(item))];
     });
   }
+}
+
+// ---- The plan itself: the workouts of every week, the meals and the menu ----
+
+// The days of this week that passed keep the workout they had, so a new plan never changes what was
+async function keepPast() {
+  const isKept = (date) => state.history.find((row) => row.date === date)?.workout?.type;
+  const past = planDays(weekStart(today()), state.profile.start_date).filter((date) => date < today() && !isKept(date));
+  await Promise.all(past.map((date) => updateDay(date, () => {})));
+}
+
+// mutate: gets a copy of the whole workout plan. Days from today on that were already saved follow it,
+// unless something was done or changed in them.
+export async function editWorkoutPlan(mutate) {
+  const plan = structuredClone(state.profile.workout_plan);
+  mutate(plan);
+  await keepPast();
+  const before = state.profile.workout_plan;
+  await saveProfile({ workout_plan: plan });
+  days.clear();
+  await Promise.all(Array.from({ length: 14 }, async (_, index) => {
+    const date = addDays(today(), index);
+    const { workout, updated_at: isSaved } = await getDay(date);
+    if (!isSaved || didSomething(workout) || workout.replaced || workout.skipped) return;
+    // A day that was swapped with another one stays swapped
+    if (workout.title !== (workoutForDate(before, date) ?? {}).title) return;
+    await updateDay(date, (day) => { day.workout = workoutForDate(plan, date) ?? {}; });
+  }));
+}
+
+const inMenu = ({ id, name, calories, protein }) => ({ id, name, calories, protein });
+
+// pick: gets a meal of today's menu that was not eaten yet, and returns another one or nothing
+async function changeTodaysMenu(pick) {
+  days.delete(today());
+  const { updated_at: isSaved } = await getDay(today());
+  if (!isSaved) return;
+  await updateDay(today(), (day) => {
+    for (const { id: slot } of SLOTS) {
+      if (day.food_log.some((entry) => entry.slot === slot)) continue;
+      const meal = pick(slot, day.menu[slot]);
+      if (meal) day.menu[slot] = inMenu(meal);
+    }
+  });
+}
+
+// A new menu from today on. The days of this week that passed stay as they were.
+export async function rebuildMenu() {
+  const { menu_plan: before } = state.profile;
+  const start = weekStart(today());
+  const past = Object.fromEntries(Object.entries(before).filter(([week]) => week < start));
+  const { profile, meals } = state;
+  const targets = { calories: profile.calorie_target - coffeeReserve(profile.drinks), protein: profile.protein_target };
+  const plan = planWeeks(past, meals, targets, today());
+  if (!plan[start]) throw new Error('No meals for a menu');
+  if (before[start]) plan[start] = plan[start].map((day, index) => (index < weekday(today()) ? before[start][index] : day));
+  await saveProfile({ menu_plan: plan });
+  days.clear();
+  const menu = menuForDate(plan, meals, today());
+  await changeTodaysMenu((slot) => menu[slot]);
+}
+
+const byName = (meals) => meals.sort((a, b) => a.name.localeCompare(b.name, 'he'));
+
+// id: null for a new meal
+export async function saveMeal(id, fields) {
+  const query = id ? supabase.from('meals').update(fields).eq('id', id) : supabase.from('meals').insert({ ...fields, source: 'ai' });
+  const meal = check(await hold(query.select().single()));
+  state.meals = byName([...state.meals.filter((other) => other.id !== meal.id), meal]);
+  days.clear();
+  if (id) await changeTodaysMenu((slot, current) => current?.id === id && meal);
+  return meal;
+}
+
+// In the menu, the meal with the closest calories comes instead of it. Returns false for the last meal of its type.
+export async function deleteMeal(meal) {
+  const far = (other) => Math.abs(other.calories - meal.calories);
+  const [instead] = state.meals.filter((other) => other.meal_type === meal.meal_type && other.id !== meal.id && isAutomatic(other)).sort((a, b) => far(a) - far(b));
+  if (!instead) return false;
+  const swap = (day) => Object.fromEntries(Object.entries(day).map(([slot, id]) => [slot, id === meal.id ? instead.id : id]));
+  const { menu_plan: plan } = state.profile;
+  await saveProfile({ menu_plan: Object.fromEntries(Object.entries(plan).map(([week, list]) => [week, list.map(swap)])) });
+  await changeTodaysMenu((slot, current) => current?.id === meal.id && instead);
+  check(await hold(supabase.from('meals').delete().eq('id', meal.id)));
+  state.meals = state.meals.filter((other) => other.id !== meal.id);
+  days.clear();
+  return true;
+}
+
+// Another way of eating brings other meals from the bank
+export async function changeDiet(changes) {
+  await saveProfile(changes);
+  state.meals = check(await supabase.from('meals').select('*').order('name')).filter((meal) => suits(state.profile, meal));
 }
 
 // ---- Files: private, shown only with a signed link that expires ----

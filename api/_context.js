@@ -38,7 +38,8 @@ export function describeDay(data, exercises) {
   ].filter(Boolean).join('\n');
 }
 
-export const describeRules = (profile) => (profile.food_rules ? `העדפות האוכל שלה: ${profile.food_rules}` : '');
+const DIETS = { vegetarian: 'היא צמחונית: בלי בשר, עוף ודגים.', no_meat: 'היא לא אוכלת בשר ועוף. דגים מותרים.' };
+export const describeRules = (profile) => [DIETS[profile.diet], profile.food_rules && `העדפות האוכל שלה: ${profile.food_rules}`].filter(Boolean).join('\n');
 
 // Only the names, so an update can say exactly which one it is about
 export function describeKitchen({ kitchen, drinks }) {

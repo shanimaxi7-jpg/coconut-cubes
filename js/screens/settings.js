@@ -1,8 +1,26 @@
 import { supabase } from '../supabase.js';
 import { goalsAfterStartChange, today } from '../calc.js';
-import { currentWeight, saveProfile, saveWeight, state, syncGoal, weights } from '../data.js';
-import { busy, field, h, numberInput, readNumber, redraw, saveFailed, screenHead, toast } from '../ui.js';
+import { changeDiet, currentWeight, rebuildMenu, saveProfile, saveWeight, state, syncGoal, weights } from '../data.js';
+import { busy, field, h, numberInput, openSheet, readNumber, redraw, saveFailed, screenHead, toast } from '../ui.js';
+import { dietFields } from './setup.js';
 import { forgetUnsaved } from '../unsaved.js';
+
+// The menu of the coming days was built for the old target
+function offerNewMenu() {
+  const button = h('button', { type: 'button', class: 'btn', onClick: () => busy(button, async () => {
+    try {
+      await rebuildMenu();
+      dialog.close();
+      toast('התפריט נבנה מחדש ✓');
+    } catch (error) {
+      console.error(error);
+      saveFailed('התפריט');
+    }
+  }) }, 'לבנות תפריט חדש');
+  const dialog = openSheet('לעדכן גם את התפריט?', h('div', { class: 'stack' },
+    h('p', {}, 'היעד השתנה. תפריט חדש יתאים לו, ויחליף את הארוחות מהיום והלאה, גם כאלה שבחרת.'),
+    button, h('button', { type: 'button', class: 'btn cancel', onClick: () => dialog.close() }, 'להשאיר את התפריט')));
+}
 
 export async function renderSettings() {
   const screen = h('div', { class: 'screen' });
@@ -21,6 +39,7 @@ export async function renderSettings() {
     const current = numberInput(weightNow, { min: '30', max: '250', required: true });
     const foodRules = h('textarea', { rows: '3', maxlength: '600', placeholder: 'למשל: בלי קטניות, אוהבת שייקים' });
     foodRules.value = profile.food_rules ?? '';
+    const diet = dietFields(profile);
     const button = h('button', { type: 'submit', class: 'btn' }, 'שמור');
 
     const save = (event) => {
@@ -43,8 +62,13 @@ export async function renderSettings() {
           await saveProfile(changes);
           await syncGoal();
           if (readNumber(current) !== weightNow) await saveWeight(today(), readNumber(current));
+          const eats = diet.read();
+          const isNewDiet = eats.diet !== profile.diet;
+          if (isNewDiet || eats.eats_dairy !== profile.eats_dairy) await changeDiet(eats);
+          if (isNewDiet) await rebuildMenu();
           draw();
-          toast('נשמר ✓');
+          toast(isNewDiet ? 'נשמר ✓ והתפריט נבנה מחדש' : 'נשמר ✓');
+          if (!isNewDiet && changes.calorie_target !== profile.calorie_target) offerNewMenu();
         } catch (error) {
           console.error(error);
           saveFailed();
@@ -60,8 +84,8 @@ export async function renderSettings() {
         h('section', { class: 'card stack' }, h('h2', {}, 'משקלים'),
           h('div', { class: 'two' }, field('משקל התחלתי (ק"ג)', startWeight), field('משקל נוכחי (ק"ג)', current)),
           h('small', {}, 'שינוי במשקל הנוכחי נרשם כשקילה של היום. שינוי במשקל ההתחלתי מחשב מחדש את יעד המשקל והחלבון, אלא אם שינית אותם בעצמך.')),
-        h('section', { class: 'card stack' }, h('h2', {}, 'העדפות אוכל'),
-          field('מה ה-AI צריך לדעת כשהוא מציע אוכל', foodRules, 'הצעות תמיד בלי מוצרי חלב. כאן אפשר להוסיף מה עוד לא מתאים לך.')),
+        h('section', { class: 'card stack' }, h('h2', {}, 'העדפות אוכל'), diet.view,
+          field('מה ה-AI צריך לדעת כשהוא מציע אוכל', foodRules, 'כאן אפשר להוסיף מה עוד לא מתאים לך, למשל אלרגיה.')),
         h('div', {}, button)),
       h('div', {}, h('button', { type: 'button', class: 'btn second', onClick: () => { forgetUnsaved(); supabase.auth.signOut({ scope: 'local' }); } }, 'יציאה')));
   };

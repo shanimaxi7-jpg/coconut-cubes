@@ -3,6 +3,7 @@ import { DAY_NAMES, shortDate, today, weekday } from '../calc.js';
 import { FEELINGS, bestOf, isRecord, performances, plannedTarget, startOf, stepOf, suggest } from '../coach.js';
 import { confetti } from '../confetti.js';
 import { saveProfile, state } from '../data.js';
+import { exercisePicture, exerciseThumb, pictureEditor } from '../exercise-photo.js';
 import { busy, checkbox, field, h, icon, numberInput, openSheet, readNumber, row, saveFailed, toast } from '../ui.js';
 import { REST, forgetSets, setTicks } from './sets.js';
 
@@ -53,7 +54,7 @@ const sameExercise = (id) => (item) => item.exercise_id === id && !item.moved_to
 export function exerciseRow(day, exercise, change, locked) {
   const { info, target, advice } = adviceFor(exercise, day.date);
   const id = exercise.exercise_id;
-  const lead = info.image && h('img', { src: info.image, alt: '', loading: 'lazy' });
+  const lead = exerciseThumb(id);
   if (exercise.moved_to) return row({ lead, name: info.name, note: `הועבר ל${dayName(exercise.moved_to)}` });
   const byReps = info.bodyweight && advice.weight === null;
   const values = valuesFor(exercise, advice, byReps);
@@ -74,7 +75,7 @@ export function exerciseRow(day, exercise, change, locked) {
   };
   const arrow = !exercise.done && exercise.weight === null ? ARROWS[advice.move] : '';
   const open = () => (locked
-    ? openSheet(info.name, h('div', { class: 'stack' }, exercisePicture(info), coachLine(advice, info, byReps)))
+    ? openSheet(info.name, h('div', { class: 'stack' }, exercisePicture(id), coachLine(advice, info, byReps)))
     : openExercise(exercise, day.date, change));
   const note = [`${values.sets}×${values.reps}${byReps ? arrow : ''}`, exercise.note, exercise.moved_from && `הועבר מ${dayName(exercise.moved_from)}`, exercise.done && feelingName(exercise.feel)].filter(Boolean).join(' · ');
   const weight = values.weight !== null ? `${values.weight} ק"ג${arrow}` : !locked && !byReps && '+ משקל';
@@ -91,9 +92,6 @@ const feelingPills = (name, chosen, onPick) => h('div', { class: 'four', role: '
   h('button', { type: 'button', class: 'pill', 'aria-pressed': String(feeling.id === chosen), onClick: () => onPick(feeling.id) }, feeling.name)));
 
 const dayName = (date) => `יום ${DAY_NAMES[weekday(date)]}, ${shortDate(date)}`;
-
-const exercisePicture = ({ image, alt }) => image && h('div', { class: 'stack small-gap' },
-  h('img', { class: 'exercise-picture', src: image, alt: '', width: 512, height: 512 }), h('p', { class: 'small center' }, `${alt}.`));
 
 const TITLES = { up: 'אפשר לעלות', stay: 'נשארים', down: 'יורדים קצת', first: 'פעם ראשונה' };
 const coachLine = (advice, info, byReps) => h('div', { class: 'coach' },
@@ -153,7 +151,7 @@ export function openExercise(exercise, date, change) {
     });
   };
   const dialog = openSheet(info.name, h('form', { class: 'stack', onSubmit: save },
-    exercisePicture(info),
+    exercisePicture(id),
     !exercise.done && coachLine(advice, info, byReps),
     last && h('p', { class: 'small' }, `פעם קודמת, ${shortDate(last.date)}: ${exerciseNumbers(last)}${last.feel ? ` · ${feelingName(last.feel)}` : ''}${best?.weight ? ` · שיא: ${best.weight} ק"ג` : ''}`),
     stepper(`משקל (ק"ג${info.per_hand ? ' לכל יד' : ''})`, weight, step),
@@ -185,7 +183,8 @@ function settings(id, { step, sets, reps }, onSaved) {
       saveFailed();
     }
   }));
-  return h('details', {}, h('summary', { class: 'small' }, 'הגדרות התרגיל'), h('div', { class: 'stack small-gap' },
+  return h('details', {}, h('summary', { class: 'small' }, 'הגדרות ותמונה'), h('div', { class: 'stack small-gap' },
+    pictureEditor(id),
     h('div', { class: 'three' }, field('קפיצה (ק"ג)', inputs.step), field('יעד סטים', inputs.sets), field('יעד חזרות', inputs.reps)),
     field('מנוחה בין סטים, בכל התרגילים (שניות)', inputs.rest),
     h('small', {}, 'הקפיצה היא כמה מוסיפים כשעולים במשקל. היעד חל מהאימון הבא.'), button));

@@ -3,6 +3,7 @@ import { getDay, moveExercises, state, swapWorkouts, updateDay } from '../data.j
 import { busy, checkbox, field, h, icon, numberInput, openChoices, openLive, openSheet, readNumber, redraw, row, saveFailed, screenHead, toast } from '../ui.js';
 import { exerciseInfo, exerciseRow } from './exercise.js';
 import { physioRow } from './physio.js';
+import { openPlan } from './plan.js';
 import { choice, deleteOther, openExerciseList, openLater, openOther } from './edit-workout.js';
 import { addOther, backToPlan, isWalking, walkText } from '../workout-edit.js';
 
@@ -59,7 +60,8 @@ export async function renderWorkouts() {
         !workout.skipped && h('button', { type: 'button', class: 'action', 'aria-label': 'להוסיף פעילות', onClick: () => openOther(day, change, { isMore: true }) }, icon('plus'), 'להוסיף'),
         buttons.length > 0 && h('button', { type: 'button', class: 'action', onClick: () => openChoices('שינוי באימון', h('div', { class: 'stack' }, buttons)) }, 'שינוי')),
       workout.skipped ? skippedCard(day, change, draw) : isRest(workout) ? restCard() : h('section', { class: 'card lines' }, workoutRows(day, change, locked)),
-      more.length > 0 && h('section', { class: 'card lines' }, more));
+      more.length > 0 && h('section', { class: 'card lines' }, more),
+      h('button', { type: 'button', class: 'btn second', onClick: () => openPlan(draw) }, 'תוכנית האימונים שלי'));
     shown = day;
     refresh();
   };
